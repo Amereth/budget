@@ -2,6 +2,8 @@ import { type } from 'arktype';
 
 export const entityIdSchema = type('number.integer > 0');
 
+export const nullableEntityIdSchema = type('number.integer > 0 | null');
+
 export const dateSchema = type('string.date');
 
 export const decimalAmountSchema = type(/^(?:0|[1-9]\d*)(?:\.\d+)?$/).narrow(
@@ -30,6 +32,30 @@ export const createBucketWithBalanceSchema = type({
 	kind: bucketKindSchema,
 	initialBalance: signedDecimalAmountSchema,
 	assetCode: 'string >= 1'
+});
+
+export const createBucketOpeningBalanceSchema = type({
+	amount: signedDecimalAmountSchema,
+	assetCode: 'string >= 1'
+});
+
+export const renameBucketSchema = type({
+	id: entityIdSchema,
+	name: 'string >= 1'
+});
+
+export const deleteBucketSchema = type({
+	id: entityIdSchema
+});
+
+export const createBucketGroupSchema = type({
+	name: 'string >= 1',
+	'parentGroupId?': entityIdSchema
+});
+
+export const setBucketGroupSchema = type({
+	bucketId: entityIdSchema,
+	groupId: nullableEntityIdSchema
 });
 
 export const createAssetSchema = type({
@@ -81,6 +107,11 @@ export const assignBucketTransferLabelSchema = type({
 
 export type CreateBucketInput = typeof createBucketSchema.infer;
 export type CreateBucketWithBalanceInput = typeof createBucketWithBalanceSchema.infer;
+export type CreateBucketOpeningBalanceInput = typeof createBucketOpeningBalanceSchema.infer;
+export type RenameBucketInput = typeof renameBucketSchema.infer;
+export type DeleteBucketInput = typeof deleteBucketSchema.infer;
+export type CreateBucketGroupInput = typeof createBucketGroupSchema.infer;
+export type SetBucketGroupInput = typeof setBucketGroupSchema.infer;
 export type CreateAssetInput = typeof createAssetSchema.infer;
 export type CreateTxCategoryInput = typeof createTxCategorySchema.infer;
 export type CreateLabelInput = typeof createLabelSchema.infer;
