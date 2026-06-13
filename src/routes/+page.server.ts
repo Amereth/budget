@@ -1,10 +1,10 @@
 import { type } from 'arktype';
 import { fail } from '@sveltejs/kit';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
 import { assets, bucketTransfers, buckets, tx } from '$lib/server/db/schema';
-import { createBucketSchema } from '$lib/server/validation/budget';
+import { createBucketWithBalanceSchema } from '$lib/server/validation/budget';
 
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,6 +15,8 @@ type BucketKind = (typeof bucketKinds)[number];
 type BucketFormValues = {
 	name: string;
 	kind: BucketKind;
+	initialBalance: string;
+	assetCode: string;
 };
 
 type BucketBalance = {
@@ -34,9 +36,11 @@ function isBucketBalance(balance: BucketBalance | null): balance is BucketBalanc
 function validateBucketForm(formData: FormData) {
 	const values: BucketFormValues = {
 		name: String(formData.get('name') ?? '').trim(),
-		kind: isBucketKind(String(formData.get('kind') ?? '')) ? String(formData.get('kind')) as BucketKind : 'other'
+		kind: isBucketKind(String(formData.get('kind') ?? '')) ? String(formData.get('kind')) as BucketKind : 'other',
+		initialBalance: String(formData.get('initialBalance') || '0').trim(),
+		assetCode: String(formData.get('assetCode') || 'USD').trim().toUpperCase()
 	};
-	const validation = createBucketSchema(values);
+	const validation = createBucketWithBalanceSchema(values);
 
 	if (validation instanceof type.errors) {
 		return {
@@ -51,6 +55,26 @@ function validateBucketForm(formData: FormData) {
 		data: validation,
 		values
 	};
+}
+
+function getOrCreateAsset(code: string) {
+	const existing = db
+		.select({ id: assets.id })
+		.from(assets)
+		.where(and(eq(assets.code, code), isNull(assets.network)))
+		.get();
+
+	if (existing) {
+		return existing.id;
+	}
+
+	db.insert(assets).values({ code, kind: 'fiat', network: null, decimals: 2 }).run();
+
+	return db
+		.select({ id: assets.id })
+		.from(assets)
+		.where(and(eq(assets.code, code), isNull(assets.network)))
+		.get()?.id;
 }
 
 function addBalance(
@@ -162,13 +186,57 @@ export const actions: Actions = {
 			});
 		}
 
-		db.insert(buckets).values(validation.data).run();
+		db.insert(buckets)
+			.values({
+				name: validation.data.name,
+				kind: validation.data.kind
+			})
+			.run();
+
+		const bucket = db
+			.select({ id: buckets.id })
+			.from(buckets)
+			.where(eq(buckets.name, validation.data.name))
+			.get();
+
+		if (!bucket) {
+			return fail(500, {
+				error: 'Could not create bucket.',
+				values: validation.values
+			});
+		}
+
+		const openingBalance = Number(validation.data.initialBalance);
+
+		if (openingBalance !== 0) {
+			const assetId = getOrCreateAsset(validation.data.assetCode);
+
+			if (!assetId) {
+				return fail(500, {
+					error: 'Could not prepare balance asset.',
+					values: validation.values
+				});
+			}
+
+			db.insert(tx)
+				.values({
+					kind: openingBalance > 0 ? 'income' : 'expense',
+					bucketId: bucket.id,
+					assetId,
+					amount: String(Math.abs(openingBalance)),
+					description: 'Opening balance',
+					occurredOn: new Date().toISOString().slice(0, 10)
+				})
+				.run();
+		}
 
 		return {
 			success: true,
 			values: {
 				name: '',
-				kind: validation.data.kind
+				kind: validation.data.kind,
+				initialBalance: '0',
+				assetCode: validation.data.assetCode
 			}
 		};
 	}

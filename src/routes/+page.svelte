@@ -79,7 +79,7 @@
 					name="name"
 					required
 					value={form?.values?.name ?? ''}
-					class="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					placeholder="Card, cash, Binance"
 				/>
 			</label>
@@ -89,7 +89,7 @@
 				<select
 					name="kind"
 					value={form?.values?.kind ?? 'card'}
-					class="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 				>
 					<option value="card">Card</option>
 					<option value="cash">Cash</option>
@@ -100,6 +100,29 @@
 					<option value="other">Other</option>
 				</select>
 			</label>
+
+			<div class="mt-4 grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+				<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+					Balance
+					<input
+						name="initialBalance"
+						type="number"
+						step="0.01"
+						value={form?.values?.initialBalance ?? '0'}
+						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					/>
+				</label>
+
+				<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+					Asset
+					<input
+						name="assetCode"
+						required
+						value={form?.values?.assetCode ?? 'USD'}
+						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white uppercase outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					/>
+				</label>
+			</div>
 
 			<button
 				type="submit"
