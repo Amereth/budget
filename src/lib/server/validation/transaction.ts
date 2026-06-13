@@ -1,10 +1,12 @@
 import { type } from 'arktype';
 
+import { decimalAmountSchema, txKindSchema } from './budget';
+
 export const transactionFormSchema = type({
 	description: 'string >= 1',
 	category: 'string >= 1',
-	kind: "'income' | 'expense'",
-	amount: 'number > 0',
+	kind: txKindSchema,
+	amount: decimalAmountSchema,
 	occurredOn: 'string.date'
 });
 
@@ -29,10 +31,7 @@ export function getTransactionFormValues(formData: FormData): TransactionFormVal
 
 export function validateTransactionForm(formData: FormData) {
 	const values = getTransactionFormValues(formData);
-	const parsed = transactionFormSchema({
-		...values,
-		amount: Number(values.amount)
-	});
+	const parsed = transactionFormSchema(values);
 
 	if (parsed instanceof type.errors) {
 		return {

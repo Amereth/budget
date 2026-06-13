@@ -1,19 +1,437 @@
-import { sql } from 'drizzle-orm';
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { relations, sql } from 'drizzle-orm';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
-export const transactions = sqliteTable('transactions', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	description: text('description').notNull(),
-	category: text('category').notNull().default('General'),
-	kind: text('kind', { enum: ['income', 'expense'] }).notNull(),
-	amountCents: integer('amount_cents').notNull(),
-	occurredOn: text('occurred_on')
-		.notNull()
-		.default(sql`(date('now'))`),
-	createdAt: text('created_at')
-		.notNull()
-		.default(sql`(datetime('now'))`)
-});
+export const user = sqliteTable(
+	'user',
+	{
+		id: text('id').primaryKey(),
+		name: text('name').notNull(),
+		authKey: text('auth_key').notNull(),
+		authKeyVerified: integer('auth_key_verified', { mode: 'boolean' }).notNull().default(false),
+		image: text('image'),
+		role: text('role', { enum: ['owner', 'member'] }).notNull().default('member'),
+		createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull()
+	},
+	(table) => [uniqueIndex('user_auth_key_idx').on(table.authKey)]
+);
 
-export type Transaction = typeof transactions.$inferSelect;
-export type NewTransaction = typeof transactions.$inferInsert;
+export const session = sqliteTable(
+	'session',
+	{
+		id: text('id').primaryKey(),
+		expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+		token: text('token').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+		ipAddress: text('ip_address'),
+		userAgent: text('user_agent'),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' })
+	},
+	(table) => [uniqueIndex('session_token_idx').on(table.token), index('session_user_id_idx').on(table.userId)]
+);
+
+export const account = sqliteTable(
+	'account',
+	{
+		id: text('id').primaryKey(),
+		accountId: text('account_id').notNull(),
+		providerId: text('provider_id').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		accessToken: text('access_token'),
+		refreshToken: text('refresh_token'),
+		idToken: text('id_token'),
+		accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp' }),
+		refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp' }),
+		scope: text('scope'),
+		password: text('password'),
+		createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull()
+	},
+	(table) => [index('account_user_id_idx').on(table.userId)]
+);
+
+export const verification = sqliteTable(
+	'verification',
+	{
+		id: text('id').primaryKey(),
+		identifier: text('identifier').notNull(),
+		value: text('value').notNull(),
+		expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull()
+	},
+	(table) => [index('verification_identifier_idx').on(table.identifier)]
+);
+
+export const passkey = sqliteTable(
+	'passkey',
+	{
+		id: text('id').primaryKey(),
+		name: text('name'),
+		publicKey: text('public_key').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		credentialID: text('credential_id').notNull(),
+		counter: integer('counter').notNull(),
+		deviceType: text('device_type').notNull(),
+		backedUp: integer('backed_up', { mode: 'boolean' }).notNull(),
+		transports: text('transports'),
+		createdAt: integer('created_at', { mode: 'timestamp' }),
+		aaguid: text('aaguid')
+	},
+	(table) => [
+		index('passkey_user_id_idx').on(table.userId),
+		index('passkey_credential_id_idx').on(table.credentialID)
+	]
+);
+
+export const userInvites = sqliteTable(
+	'user_invite',
+	{
+		id: text('id').primaryKey(),
+		tokenHash: text('token_hash').notNull(),
+		name: text('name').notNull(),
+		role: text('role', { enum: ['owner', 'member'] }).notNull().default('member'),
+		userId: text('user_id').notNull(),
+		expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+		usedAt: integer('used_at', { mode: 'timestamp' }),
+		usedByUserId: text('used_by_user_id').references(() => user.id),
+		createdByUserId: text('created_by_user_id').references(() => user.id),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => [
+		uniqueIndex('user_invite_token_hash_idx').on(table.tokenHash),
+		uniqueIndex('user_invite_user_id_idx').on(table.userId)
+	]
+);
+
+export const buckets = sqliteTable(
+	'bucket',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		kind: text('kind', {
+			enum: ['card', 'cash', 'bank', 'crypto_wallet', 'exchange', 'savings', 'other']
+		})
+			.notNull()
+			.default('other'),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [uniqueIndex('bucket_name_idx').on(table.name)]
+);
+
+export const assets = sqliteTable(
+	'asset',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		code: text('code').notNull(),
+		kind: text('kind', { enum: ['fiat', 'crypto', 'other'] }).notNull(),
+		network: text('network'),
+		decimals: integer('decimals').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		index('asset_code_idx').on(table.code),
+		index('asset_code_network_idx').on(table.code, table.network)
+	]
+);
+
+export const txCategories = sqliteTable(
+	'tx_category',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		kind: text('kind', { enum: ['income', 'expense', 'both'] }).notNull().default('both'),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [uniqueIndex('tx_category_name_idx').on(table.name)]
+);
+
+export const labels = sqliteTable(
+	'label',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [uniqueIndex('label_name_idx').on(table.name)]
+);
+
+export const tx = sqliteTable(
+	'tx',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		kind: text('kind', { enum: ['income', 'expense'] }).notNull(),
+		bucketId: integer('bucket_id')
+			.notNull()
+			.references(() => buckets.id),
+		assetId: integer('asset_id')
+			.notNull()
+			.references(() => assets.id),
+		categoryId: integer('category_id').references(() => txCategories.id),
+		amount: text('amount').notNull(),
+		description: text('description').notNull(),
+		occurredOn: text('occurred_on')
+			.notNull()
+			.default(sql`(date('now'))`),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		index('tx_bucket_idx').on(table.bucketId),
+		index('tx_asset_idx').on(table.assetId),
+		index('tx_category_idx').on(table.categoryId),
+		index('tx_occurred_on_idx').on(table.occurredOn)
+	]
+);
+
+export const txLabels = sqliteTable(
+	'tx_label',
+	{
+		txId: integer('tx_id')
+			.notNull()
+			.references(() => tx.id, { onDelete: 'cascade' }),
+		labelId: integer('label_id')
+			.notNull()
+			.references(() => labels.id, { onDelete: 'cascade' })
+	},
+	(table) => [
+		primaryKey({ columns: [table.txId, table.labelId] }),
+		index('tx_label_label_idx').on(table.labelId)
+	]
+);
+
+export const bucketTransfers = sqliteTable(
+	'bucket_transfer',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		fromBucketId: integer('from_bucket_id')
+			.notNull()
+			.references(() => buckets.id),
+		fromAssetId: integer('from_asset_id')
+			.notNull()
+			.references(() => assets.id),
+		fromAmount: text('from_amount').notNull(),
+		toBucketId: integer('to_bucket_id')
+			.notNull()
+			.references(() => buckets.id),
+		toAssetId: integer('to_asset_id')
+			.notNull()
+			.references(() => assets.id),
+		toAmount: text('to_amount').notNull(),
+		description: text('description').notNull(),
+		occurredOn: text('occurred_on')
+			.notNull()
+			.default(sql`(date('now'))`),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		index('bucket_transfer_from_bucket_idx').on(table.fromBucketId),
+		index('bucket_transfer_to_bucket_idx').on(table.toBucketId),
+		index('bucket_transfer_from_asset_idx').on(table.fromAssetId),
+		index('bucket_transfer_to_asset_idx').on(table.toAssetId),
+		index('bucket_transfer_occurred_on_idx').on(table.occurredOn)
+	]
+);
+
+export const bucketTransferLabels = sqliteTable(
+	'bucket_transfer_label',
+	{
+		bucketTransferId: integer('bucket_transfer_id')
+			.notNull()
+			.references(() => bucketTransfers.id, { onDelete: 'cascade' }),
+		labelId: integer('label_id')
+			.notNull()
+			.references(() => labels.id, { onDelete: 'cascade' })
+	},
+	(table) => [
+		primaryKey({ columns: [table.bucketTransferId, table.labelId] }),
+		index('bucket_transfer_label_label_idx').on(table.labelId)
+	]
+);
+
+export const bucketRelations = relations(buckets, ({ many }) => ({
+	tx: many(tx),
+	transfersFrom: many(bucketTransfers, { relationName: 'fromBucket' }),
+	transfersTo: many(bucketTransfers, { relationName: 'toBucket' })
+}));
+
+export const assetRelations = relations(assets, ({ many }) => ({
+	tx: many(tx),
+	transfersFrom: many(bucketTransfers, { relationName: 'fromAsset' }),
+	transfersTo: many(bucketTransfers, { relationName: 'toAsset' })
+}));
+
+export const txCategoryRelations = relations(txCategories, ({ many }) => ({
+	tx: many(tx)
+}));
+
+export const labelRelations = relations(labels, ({ many }) => ({
+	txLabels: many(txLabels),
+	bucketTransferLabels: many(bucketTransferLabels)
+}));
+
+export const txRelations = relations(tx, ({ one, many }) => ({
+	bucket: one(buckets, {
+		fields: [tx.bucketId],
+		references: [buckets.id]
+	}),
+	asset: one(assets, {
+		fields: [tx.assetId],
+		references: [assets.id]
+	}),
+	category: one(txCategories, {
+		fields: [tx.categoryId],
+		references: [txCategories.id]
+	}),
+	labels: many(txLabels)
+}));
+
+export const txLabelRelations = relations(txLabels, ({ one }) => ({
+	tx: one(tx, {
+		fields: [txLabels.txId],
+		references: [tx.id]
+	}),
+	label: one(labels, {
+		fields: [txLabels.labelId],
+		references: [labels.id]
+	})
+}));
+
+export const bucketTransferRelations = relations(bucketTransfers, ({ one, many }) => ({
+	fromBucket: one(buckets, {
+		fields: [bucketTransfers.fromBucketId],
+		references: [buckets.id],
+		relationName: 'fromBucket'
+	}),
+	fromAsset: one(assets, {
+		fields: [bucketTransfers.fromAssetId],
+		references: [assets.id],
+		relationName: 'fromAsset'
+	}),
+	toBucket: one(buckets, {
+		fields: [bucketTransfers.toBucketId],
+		references: [buckets.id],
+		relationName: 'toBucket'
+	}),
+	toAsset: one(assets, {
+		fields: [bucketTransfers.toAssetId],
+		references: [assets.id],
+		relationName: 'toAsset'
+	}),
+	labels: many(bucketTransferLabels)
+}));
+
+export const bucketTransferLabelRelations = relations(bucketTransferLabels, ({ one }) => ({
+	bucketTransfer: one(bucketTransfers, {
+		fields: [bucketTransferLabels.bucketTransferId],
+		references: [bucketTransfers.id]
+	}),
+	label: one(labels, {
+		fields: [bucketTransferLabels.labelId],
+		references: [labels.id]
+	})
+}));
+
+export const userRelations = relations(user, ({ many }) => ({
+	sessions: many(session),
+	accounts: many(account),
+	passkeys: many(passkey),
+	invitesCreated: many(userInvites, { relationName: 'invitesCreated' }),
+	invitesUsed: many(userInvites, { relationName: 'invitesUsed' })
+}));
+
+export const sessionRelations = relations(session, ({ one }) => ({
+	user: one(user, {
+		fields: [session.userId],
+		references: [user.id]
+	})
+}));
+
+export const accountRelations = relations(account, ({ one }) => ({
+	user: one(user, {
+		fields: [account.userId],
+		references: [user.id]
+	})
+}));
+
+export const passkeyRelations = relations(passkey, ({ one }) => ({
+	user: one(user, {
+		fields: [passkey.userId],
+		references: [user.id]
+	})
+}));
+
+export const userInviteRelations = relations(userInvites, ({ one }) => ({
+	usedByUser: one(user, {
+		fields: [userInvites.usedByUserId],
+		references: [user.id],
+		relationName: 'invitesUsed'
+	}),
+	createdByUser: one(user, {
+		fields: [userInvites.createdByUserId],
+		references: [user.id],
+		relationName: 'invitesCreated'
+	})
+}));
+
+export type User = typeof user.$inferSelect;
+export type NewUser = typeof user.$inferInsert;
+
+export type Session = typeof session.$inferSelect;
+export type NewSession = typeof session.$inferInsert;
+
+export type Account = typeof account.$inferSelect;
+export type NewAccount = typeof account.$inferInsert;
+
+export type Verification = typeof verification.$inferSelect;
+export type NewVerification = typeof verification.$inferInsert;
+
+export type Passkey = typeof passkey.$inferSelect;
+export type NewPasskey = typeof passkey.$inferInsert;
+
+export type UserInvite = typeof userInvites.$inferSelect;
+export type NewUserInvite = typeof userInvites.$inferInsert;
+
+export type Bucket = typeof buckets.$inferSelect;
+export type NewBucket = typeof buckets.$inferInsert;
+
+export type Asset = typeof assets.$inferSelect;
+export type NewAsset = typeof assets.$inferInsert;
+
+export type TxCategory = typeof txCategories.$inferSelect;
+export type NewTxCategory = typeof txCategories.$inferInsert;
+
+export type Label = typeof labels.$inferSelect;
+export type NewLabel = typeof labels.$inferInsert;
+
+export type Tx = typeof tx.$inferSelect;
+export type NewTx = typeof tx.$inferInsert;
+
+export type TxLabel = typeof txLabels.$inferSelect;
+export type NewTxLabel = typeof txLabels.$inferInsert;
+
+export type BucketTransfer = typeof bucketTransfers.$inferSelect;
+export type NewBucketTransfer = typeof bucketTransfers.$inferInsert;
+
+export type BucketTransferLabel = typeof bucketTransferLabels.$inferSelect;
+export type NewBucketTransferLabel = typeof bucketTransferLabels.$inferInsert;

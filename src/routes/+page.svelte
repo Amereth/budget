@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { authClient } from '$lib/auth-client';
+
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -8,9 +11,14 @@
 		currency: 'USD'
 	});
 
-	const formatMoney = (cents: number) => money.format(cents / 100);
+	const formatMoney = (amount: number | string) => money.format(Number(amount));
 
-	const balanceCents = $derived(data.totals.incomeCents - data.totals.expenseCents);
+	const balanceAmount = $derived(data.totals.incomeAmount - data.totals.expenseAmount);
+
+	async function signOut() {
+		await authClient.signOut();
+		await goto('/login');
+	}
 </script>
 
 <svelte:head>
@@ -30,7 +38,16 @@
 		>
 			<div class="mb-6">
 				<p class="text-sm font-medium text-emerald-300">Budget</p>
-				<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Transactions</h1>
+				<div class="mt-1 flex items-center justify-between gap-3">
+					<h1 class="text-3xl font-semibold tracking-normal text-white">Transactions</h1>
+					<button
+						type="button"
+						onclick={signOut}
+						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						Sign out
+					</button>
+				</div>
 			</div>
 
 			{#if form?.error}
@@ -115,18 +132,18 @@
 			<div class="grid gap-3 sm:grid-cols-3">
 				<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
 					<p class="text-sm text-zinc-400">Balance</p>
-					<p class="mt-2 text-2xl font-semibold text-white">{formatMoney(balanceCents)}</p>
+					<p class="mt-2 text-2xl font-semibold text-white">{formatMoney(balanceAmount)}</p>
 				</div>
 				<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
 					<p class="text-sm text-zinc-400">Income</p>
 					<p class="mt-2 text-2xl font-semibold text-emerald-300">
-						{formatMoney(data.totals.incomeCents)}
+						{formatMoney(data.totals.incomeAmount)}
 					</p>
 				</div>
 				<div class="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
 					<p class="text-sm text-zinc-400">Expenses</p>
 					<p class="mt-2 text-2xl font-semibold text-red-300">
-						{formatMoney(data.totals.expenseCents)}
+						{formatMoney(data.totals.expenseAmount)}
 					</p>
 				</div>
 			</div>
@@ -145,7 +162,7 @@
 								<div>
 									<p class="font-medium text-white">{transaction.description}</p>
 									<p class="mt-1 text-sm text-zinc-400">
-										{transaction.category} · {transaction.occurredOn}
+										{transaction.category ?? 'Uncategorized'} · {transaction.bucket} · {transaction.asset} · {transaction.occurredOn}
 									</p>
 								</div>
 								<p
@@ -154,7 +171,7 @@
 										transaction.kind === 'income' ? 'text-emerald-300' : 'text-red-300'
 									]}
 								>
-									{transaction.kind === 'income' ? '+' : '-'}{formatMoney(transaction.amountCents)}
+									{transaction.kind === 'income' ? '+' : '-'}{formatMoney(transaction.amount)}
 								</p>
 							</li>
 						{/each}
