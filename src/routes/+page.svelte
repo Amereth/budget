@@ -69,6 +69,16 @@
 		totalBucketCount: number;
 	};
 
+	type BucketGroupNode = BucketGroupOption & {
+		buckets: Bucket[];
+		children: BucketGroupNode[];
+	};
+
+	type BucketGroupTree = {
+		groups: BucketGroupNode[];
+		ungroupedBuckets: Bucket[];
+	};
+
 	const createBucketValues = $derived(
 		form?.action === 'createBucket' && form.values && 'kind' in form.values
 			? (form.values as CreateBucketFormValues)
@@ -85,7 +95,7 @@
 		maximumFractionDigits: 8
 	}));
 	const bucketGroupOptions = $derived(buildBucketGroupOptions(data.bucketGroups, data.buckets));
-	const bucketGroupPathById = $derived(new Map(bucketGroupOptions.map((group) => [group.id, group.path])));
+	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, data.buckets));
 
 	onMount(() => {
 		numberLocale = window.navigator.language;
@@ -169,6 +179,50 @@
 		return options;
 	}
 
+	function buildBucketGroupTree(groupOptions: BucketGroupOption[], buckets: Bucket[]): BucketGroupTree {
+		const bucketsByGroupId = new Map<number | null, Bucket[]>();
+
+		for (const bucket of buckets) {
+			const groupId = bucket.groupId ?? null;
+			const groupBuckets = bucketsByGroupId.get(groupId) ?? [];
+			groupBuckets.push(bucket);
+			bucketsByGroupId.set(groupId, groupBuckets);
+		}
+
+		const nodesById = new Map<number, BucketGroupNode>();
+
+		for (const group of groupOptions) {
+			nodesById.set(group.id, {
+				...group,
+				buckets: bucketsByGroupId.get(group.id) ?? [],
+				children: []
+			});
+		}
+
+		const groups: BucketGroupNode[] = [];
+
+		for (const group of groupOptions) {
+			const node = nodesById.get(group.id);
+
+			if (!node) {
+				continue;
+			}
+
+			const parentNode = group.parentGroupId === null ? undefined : nodesById.get(group.parentGroupId);
+
+			if (parentNode && parentNode.id !== node.id) {
+				parentNode.children.push(node);
+			} else {
+				groups.push(node);
+			}
+		}
+
+		return {
+			groups,
+			ungroupedBuckets: bucketsByGroupId.get(null) ?? []
+		};
+	}
+
 	async function signOut() {
 		await authClient.signOut();
 		await goto('/login');
@@ -197,6 +251,129 @@
 	<title>Buckets · Budget</title>
 	<meta name="description" content="Budget buckets" />
 </svelte:head>
+
+{#snippet bucketRow(bucket: Bucket)}
+	<li class="grid gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+		<div class="min-w-0">
+			<form
+				method="POST"
+				action="?/renameBucket"
+				class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end"
+			>
+				<input type="hidden" name="id" value={bucket.id} />
+
+				<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+					Name
+					<input
+						name="name"
+						required
+						value={bucket.name}
+						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					/>
+				</label>
+
+				<span
+					class="mb-px h-10 rounded-md border border-zinc-700 px-2.5 py-2 text-sm font-medium text-zinc-300"
+				>
+					{bucketKindLabels[bucket.kind]}
+				</span>
+
+				<button
+					type="submit"
+					class="h-10 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+				>
+					Rename
+				</button>
+			</form>
+
+			{#if form?.bucketId === bucket.id && form?.error && (form.action === 'renameBucket' || form.action === 'deleteBucket')}
+				<p class="mt-2 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
+					{form.error}
+				</p>
+			{/if}
+
+			<p class="mt-1 text-sm text-zinc-500">Created {bucket.createdAt}</p>
+		</div>
+
+		<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:min-w-80">
+			<div class="flex flex-wrap gap-2 sm:justify-end">
+				{#if bucket.balances.length === 0}
+					<span class="text-sm text-zinc-500">No balance</span>
+				{:else}
+					{#each bucket.balances as balance}
+						<span
+							class="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-100"
+						>
+							{formatBalance(balance)}
+						</span>
+					{/each}
+				{/if}
+			</div>
+
+			<form method="POST" action="?/deleteBucket" class="sm:justify-self-end">
+				<input type="hidden" name="id" value={bucket.id} />
+				<button
+					type="submit"
+					disabled={!bucket.canDelete}
+					title={bucket.deleteBlockReason || 'Delete bucket'}
+					class="h-10 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
+				>
+					Delete
+				</button>
+			</form>
+		</div>
+	</li>
+{/snippet}
+
+{#snippet bucketGroupSection(group: BucketGroupNode)}
+	<details open class="group border-t border-zinc-800 first:border-t-0">
+		<summary
+			class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition hover:bg-zinc-800/50 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden"
+		>
+			<div class="min-w-0">
+				<p class="truncate text-sm font-semibold text-white">{group.name}</p>
+				{#if group.path !== group.name}
+					<p class="truncate text-xs text-zinc-500">{group.path}</p>
+				{/if}
+			</div>
+
+			<div class="flex shrink-0 items-center gap-2">
+				<span
+					class="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
+				>
+					{group.totalBucketCount}
+				</span>
+				<span
+					class="grid h-7 w-7 place-items-center rounded-md border border-zinc-700 text-sm text-zinc-400 transition group-open:rotate-90"
+				>
+					&gt;
+				</span>
+			</div>
+		</summary>
+
+		<div class="border-t border-zinc-800 bg-zinc-950/20">
+			{#if group.buckets.length === 0 && group.children.length === 0}
+				<p class="px-4 py-4 text-sm text-zinc-500">No buckets in this group.</p>
+			{:else}
+				{#if group.buckets.length > 0}
+					<ul class="divide-y divide-zinc-800/80">
+						{#each group.buckets as bucket (bucket.id)}
+							{@render bucketRow(bucket)}
+						{/each}
+					</ul>
+				{/if}
+
+				{#if group.children.length > 0}
+					<div class="border-t border-zinc-800 bg-zinc-950/20 pl-3 sm:pl-4">
+						{#each group.children as childGroup (childGroup.id)}
+							{@render bucketGroupSection(childGroup)}
+						{/each}
+					</div>
+				{/if}
+			{/if}
+		</div>
+	</details>
+{/snippet}
 
 <main class="min-h-screen bg-zinc-950 text-zinc-100">
 	<section class="mx-auto grid w-full max-w-6xl gap-6 px-5 py-8 md:grid-cols-[20rem_1fr] md:px-8">
@@ -411,7 +588,7 @@
 
 		<section class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
 			<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-				<h2 class="text-base font-semibold text-white">All buckets</h2>
+				<h2 class="text-base font-semibold text-white">Buckets by group</h2>
 				<p class="text-sm text-zinc-400">{data.buckets.length}</p>
 			</div>
 
@@ -425,91 +602,43 @@
 				</p>
 			{/if}
 
-			{#if data.buckets.length === 0}
+			{#if bucketGroupTree.groups.length === 0 && bucketGroupTree.ungroupedBuckets.length === 0}
 				<p class="px-4 py-8 text-sm text-zinc-400">No buckets yet.</p>
 			{:else}
-				<ul class="divide-y divide-zinc-800">
-					{#each data.buckets as bucket}
-						{@const bucketGroupPath =
-							bucket.groupId === null ? null : bucketGroupPathById.get(bucket.groupId)}
-						<li class="grid gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-							<div class="min-w-0">
-								<form
-									method="POST"
-									action="?/renameBucket"
-									class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end"
-								>
-									<input type="hidden" name="id" value={bucket.id} />
-
-									<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-										Name
-										<input
-											name="name"
-											required
-											value={bucket.name}
-											class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-										/>
-									</label>
-
-									<span
-										class="mb-px h-10 rounded-md border border-zinc-700 px-2.5 py-2 text-sm font-medium text-zinc-300"
-									>
-										{bucketKindLabels[bucket.kind]}
-									</span>
-
-									<button
-										type="submit"
-										class="h-10 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-									>
-										Rename
-									</button>
-								</form>
-
-								{#if form?.bucketId === bucket.id && form?.error && (form.action === 'renameBucket' || form.action === 'deleteBucket')}
-									<p class="mt-2 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
-										{form.error}
-									</p>
-								{/if}
-
-								<p class="mt-1 text-sm text-zinc-500">
-									{#if bucketGroupPath}
-										Group: {bucketGroupPath}. Created {bucket.createdAt}
-									{:else}
-										No group. Created {bucket.createdAt}
-									{/if}
-								</p>
-							</div>
-
-							<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:min-w-80">
-								<div class="flex flex-wrap gap-2 sm:justify-end">
-									{#if bucket.balances.length === 0}
-										<span class="text-sm text-zinc-500">No balance</span>
-									{:else}
-										{#each bucket.balances as balance}
-											<span
-												class="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-100"
-											>
-												{formatBalance(balance)}
-											</span>
-										{/each}
-									{/if}
-								</div>
-
-								<form method="POST" action="?/deleteBucket" class="sm:justify-self-end">
-									<input type="hidden" name="id" value={bucket.id} />
-									<button
-										type="submit"
-										disabled={!bucket.canDelete}
-										title={bucket.deleteBlockReason || 'Delete bucket'}
-										class="h-10 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
-									>
-										Delete
-									</button>
-								</form>
-							</div>
-						</li>
+				<div>
+					{#each bucketGroupTree.groups as group (group.id)}
+						{@render bucketGroupSection(group)}
 					{/each}
-				</ul>
+
+					{#if bucketGroupTree.ungroupedBuckets.length > 0}
+						<details open class="group border-t border-zinc-800 first:border-t-0">
+							<summary
+								class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition hover:bg-zinc-800/50 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden"
+							>
+								<p class="min-w-0 truncate text-sm font-semibold text-white">No group</p>
+
+								<div class="flex shrink-0 items-center gap-2">
+									<span
+										class="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
+									>
+										{bucketGroupTree.ungroupedBuckets.length}
+									</span>
+									<span
+										class="grid h-7 w-7 place-items-center rounded-md border border-zinc-700 text-sm text-zinc-400 transition group-open:rotate-90"
+									>
+										&gt;
+									</span>
+								</div>
+							</summary>
+
+							<ul class="divide-y divide-zinc-800/80 border-t border-zinc-800 bg-zinc-950/20">
+								{#each bucketGroupTree.ungroupedBuckets as bucket (bucket.id)}
+									{@render bucketRow(bucket)}
+								{/each}
+							</ul>
+						</details>
+					{/if}
+				</div>
 			{/if}
 		</section>
 	</section>
