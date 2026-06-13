@@ -1,116 +1,146 @@
 import { type } from 'arktype';
 import { fail } from '@sveltejs/kit';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
-import { assets, buckets, tx, txCategories } from '$lib/server/db/schema';
-import { createTxSchema } from '$lib/server/validation/budget';
-import { validateTransactionForm } from '$lib/server/validation/transaction';
+import { assets, bucketTransfers, buckets, tx } from '$lib/server/db/schema';
+import { createBucketSchema } from '$lib/server/validation/budget';
 
 import type { Actions, PageServerLoad } from './$types';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const bucketKinds = ['card', 'cash', 'bank', 'crypto_wallet', 'exchange', 'savings', 'other'] as const;
 
-function getOrCreateBucket(name: string, kind: 'card' | 'cash' | 'bank' | 'crypto_wallet' | 'exchange' | 'savings' | 'other') {
-	const existing = db.select({ id: buckets.id }).from(buckets).where(eq(buckets.name, name)).get();
+type BucketKind = (typeof bucketKinds)[number];
 
-	if (existing) {
-		return existing.id;
-	}
+type BucketFormValues = {
+	name: string;
+	kind: BucketKind;
+};
 
-	db.insert(buckets).values({ name, kind }).run();
+type BucketBalance = {
+	amount: number;
+	assetCode: string;
+	assetNetwork: string | null;
+};
 
-	return db.select({ id: buckets.id }).from(buckets).where(eq(buckets.name, name)).get()?.id;
+function isBucketKind(value: string): value is BucketKind {
+	return bucketKinds.includes(value as BucketKind);
 }
 
-function getOrCreateAsset(input: {
-	code: string;
-	kind: 'fiat' | 'crypto' | 'other';
-	network: string | null;
-	decimals: number;
-}) {
-	const networkFilter = input.network === null ? isNull(assets.network) : eq(assets.network, input.network);
-	const existing = db
-		.select({ id: assets.id })
-		.from(assets)
-		.where(and(eq(assets.code, input.code), networkFilter))
-		.get();
-
-	if (existing) {
-		return existing.id;
-	}
-
-	db.insert(assets).values(input).run();
-
-	return db
-		.select({ id: assets.id })
-		.from(assets)
-		.where(and(eq(assets.code, input.code), networkFilter))
-		.get()?.id;
+function isBucketBalance(balance: BucketBalance | null): balance is BucketBalance {
+	return balance !== null && Math.abs(balance.amount) > Number.EPSILON;
 }
 
-function getOrCreateTxCategory(name: string) {
-	const existing = db
-		.select({ id: txCategories.id })
-		.from(txCategories)
-		.where(eq(txCategories.name, name))
-		.get();
+function validateBucketForm(formData: FormData) {
+	const values: BucketFormValues = {
+		name: String(formData.get('name') ?? '').trim(),
+		kind: isBucketKind(String(formData.get('kind') ?? '')) ? String(formData.get('kind')) as BucketKind : 'other'
+	};
+	const validation = createBucketSchema(values);
 
-	if (existing) {
-		return existing.id;
+	if (validation instanceof type.errors) {
+		return {
+			success: false as const,
+			error: validation.summary,
+			values
+		};
 	}
 
-	db.insert(txCategories).values({ name, kind: 'both' }).run();
+	return {
+		success: true as const,
+		data: validation,
+		values
+	};
+}
 
-	return db
-		.select({ id: txCategories.id })
-		.from(txCategories)
-		.where(eq(txCategories.name, name))
-		.get()?.id;
+function addBalance(
+	balances: Map<number, Map<number, number>>,
+	bucketId: number,
+	assetId: number,
+	amount: number
+) {
+	const bucketBalances = balances.get(bucketId) ?? new Map<number, number>();
+	bucketBalances.set(assetId, (bucketBalances.get(assetId) ?? 0) + amount);
+	balances.set(bucketId, bucketBalances);
 }
 
 export const load: PageServerLoad = () => {
-	const recentTx = db
+	const bucketRows = db
 		.select({
-			id: tx.id,
-			description: tx.description,
-			category: txCategories.name,
-			kind: tx.kind,
-			amount: tx.amount,
-			occurredOn: tx.occurredOn,
-			bucket: buckets.name,
-			asset: assets.code
+			id: buckets.id,
+			name: buckets.name,
+			kind: buckets.kind,
+			createdAt: buckets.createdAt
 		})
-		.from(tx)
-		.innerJoin(buckets, eq(tx.bucketId, buckets.id))
-		.innerJoin(assets, eq(tx.assetId, assets.id))
-		.leftJoin(txCategories, eq(tx.categoryId, txCategories.id))
-		.orderBy(desc(tx.occurredOn), desc(tx.id))
-		.limit(25)
+		.from(buckets)
+		.orderBy(asc(buckets.name))
 		.all();
 
-	const totals = db
+	const assetRows = db
 		.select({
-			incomeAmount: sql<number>`coalesce(sum(case when ${tx.kind} = 'income' then cast(${tx.amount} as real) else 0 end), 0)`,
-			expenseAmount: sql<number>`coalesce(sum(case when ${tx.kind} = 'expense' then cast(${tx.amount} as real) else 0 end), 0)`
+			id: assets.id,
+			code: assets.code,
+			network: assets.network
+		})
+		.from(assets)
+		.all();
+	const assetsById = new Map(assetRows.map((asset) => [asset.id, asset]));
+
+	const balances = new Map<number, Map<number, number>>();
+
+	for (const transaction of db
+		.select({
+			bucketId: tx.bucketId,
+			assetId: tx.assetId,
+			kind: tx.kind,
+			amount: tx.amount
 		})
 		.from(tx)
-		.get();
+		.all()) {
+		const direction = transaction.kind === 'income' ? 1 : -1;
+		addBalance(balances, transaction.bucketId, transaction.assetId, Number(transaction.amount) * direction);
+	}
+
+	for (const transfer of db
+		.select({
+			fromBucketId: bucketTransfers.fromBucketId,
+			fromAssetId: bucketTransfers.fromAssetId,
+			fromAmount: bucketTransfers.fromAmount,
+			toBucketId: bucketTransfers.toBucketId,
+			toAssetId: bucketTransfers.toAssetId,
+			toAmount: bucketTransfers.toAmount
+		})
+		.from(bucketTransfers)
+		.all()) {
+		addBalance(balances, transfer.fromBucketId, transfer.fromAssetId, -Number(transfer.fromAmount));
+		addBalance(balances, transfer.toBucketId, transfer.toAssetId, Number(transfer.toAmount));
+	}
 
 	return {
-		today: today(),
-		transactions: recentTx,
-		totals: {
-			incomeAmount: totals?.incomeAmount ?? 0,
-			expenseAmount: totals?.expenseAmount ?? 0
-		}
+		buckets: bucketRows.map((bucket) => ({
+			...bucket,
+			balances: [...(balances.get(bucket.id)?.entries() ?? [])]
+				.map(([assetId, amount]) => {
+					const asset = assetsById.get(assetId);
+
+					return asset
+						? {
+								amount,
+								assetCode: asset.code,
+								assetNetwork: asset.network
+							}
+						: null;
+				})
+				.filter(isBucketBalance)
+				.sort((a, b) => a.assetCode.localeCompare(b.assetCode))
+		}))
 	};
 };
 
 export const actions: Actions = {
-	create: async ({ request }) => {
+	createBucket: async ({ request }) => {
 		const formData = await request.formData();
-		const validation = validateTransactionForm(formData);
+		const validation = validateBucketForm(formData);
 
 		if (!validation.success) {
 			return fail(400, {
@@ -119,36 +149,27 @@ export const actions: Actions = {
 			});
 		}
 
-		const bucketId = getOrCreateBucket('Card', 'card');
-		const assetId = getOrCreateAsset({ code: 'USD', kind: 'fiat', network: null, decimals: 2 });
-		const categoryId = getOrCreateTxCategory(validation.data.category);
+		const existing = db
+			.select({ id: buckets.id })
+			.from(buckets)
+			.where(eq(buckets.name, validation.data.name))
+			.get();
 
-		if (!bucketId || !assetId || !categoryId) {
-			return fail(500, {
-				error: 'Could not prepare default budget records.',
+		if (existing) {
+			return fail(409, {
+				error: 'A bucket with this name already exists.',
 				values: validation.values
 			});
 		}
 
-		const txValidation = createTxSchema({
-			description: validation.data.description,
-			kind: validation.data.kind,
-			bucketId,
-			assetId,
-			categoryId,
-			amount: validation.data.amount,
-			occurredOn: validation.data.occurredOn
-		});
+		db.insert(buckets).values(validation.data).run();
 
-		if (txValidation instanceof type.errors) {
-			return fail(400, {
-				error: txValidation.summary,
-				values: validation.values
-			});
-		}
-
-		db.insert(tx).values(txValidation).run();
-
-		return { success: true };
+		return {
+			success: true,
+			values: {
+				name: '',
+				kind: validation.data.kind
+			}
+		};
 	}
 };
