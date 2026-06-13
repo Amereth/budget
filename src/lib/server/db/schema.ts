@@ -1,5 +1,13 @@
 import { relations, sql } from 'drizzle-orm';
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+	type AnySQLiteColumn,
+	index,
+	integer,
+	primaryKey,
+	sqliteTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/sqlite-core';
 
 export const user = sqliteTable(
 	'user',
@@ -113,6 +121,27 @@ export const userInvites = sqliteTable(
 	]
 );
 
+export const bucketGroups = sqliteTable(
+	'bucket_group',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		parentGroupId: integer('parent_group_id').references((): AnySQLiteColumn => bucketGroups.id),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		index('bucket_group_parent_group_idx').on(table.parentGroupId),
+		uniqueIndex('bucket_group_root_name_idx')
+			.on(table.name)
+			.where(sql`${table.parentGroupId} is null`),
+		uniqueIndex('bucket_group_parent_name_idx')
+			.on(table.parentGroupId, table.name)
+			.where(sql`${table.parentGroupId} is not null`)
+	]
+);
+
 export const buckets = sqliteTable(
 	'bucket',
 	{
@@ -123,11 +152,12 @@ export const buckets = sqliteTable(
 		})
 			.notNull()
 			.default('other'),
+		groupId: integer('group_id').references(() => bucketGroups.id, { onDelete: 'set null' }),
 		createdAt: text('created_at')
 			.notNull()
 			.default(sql`(datetime('now'))`)
 	},
-	(table) => [uniqueIndex('bucket_name_idx').on(table.name)]
+	(table) => [uniqueIndex('bucket_name_idx').on(table.name), index('bucket_group_idx').on(table.groupId)]
 );
 
 export const assets = sqliteTable(
@@ -269,7 +299,21 @@ export const bucketTransferLabels = sqliteTable(
 	]
 );
 
-export const bucketRelations = relations(buckets, ({ many }) => ({
+export const bucketGroupRelations = relations(bucketGroups, ({ one, many }) => ({
+	parentGroup: one(bucketGroups, {
+		fields: [bucketGroups.parentGroupId],
+		references: [bucketGroups.id],
+		relationName: 'bucketGroupHierarchy'
+	}),
+	childGroups: many(bucketGroups, { relationName: 'bucketGroupHierarchy' }),
+	buckets: many(buckets)
+}));
+
+export const bucketRelations = relations(buckets, ({ one, many }) => ({
+	group: one(bucketGroups, {
+		fields: [buckets.groupId],
+		references: [bucketGroups.id]
+	}),
 	tx: many(tx),
 	transfersFrom: many(bucketTransfers, { relationName: 'fromBucket' }),
 	transfersTo: many(bucketTransfers, { relationName: 'toBucket' })
@@ -411,6 +455,9 @@ export type NewPasskey = typeof passkey.$inferInsert;
 
 export type UserInvite = typeof userInvites.$inferSelect;
 export type NewUserInvite = typeof userInvites.$inferInsert;
+
+export type BucketGroup = typeof bucketGroups.$inferSelect;
+export type NewBucketGroup = typeof bucketGroups.$inferInsert;
 
 export type Bucket = typeof buckets.$inferSelect;
 export type NewBucket = typeof buckets.$inferInsert;
