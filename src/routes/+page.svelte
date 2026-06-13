@@ -52,15 +52,39 @@
 		balances?: BalanceFormValue[];
 	};
 
+	type CreateBucketGroupFormValues = {
+		name?: string;
+		parentGroupId?: number | null;
+	};
+
+	type BucketGroup = PageData['bucketGroups'][number];
+	type Bucket = PageData['buckets'][number];
+
+	type BucketGroupOption = BucketGroup & {
+		bucketCount: number;
+		depth: number;
+		label: string;
+		path: string;
+		totalBucketCount: number;
+	};
+
 	const createBucketValues = $derived(
 		form?.action === 'createBucket' && form.values && 'kind' in form.values
 			? (form.values as CreateBucketFormValues)
 			: undefined
 	);
 
+	const createBucketGroupValues = $derived(
+		form?.action === 'createBucketGroup' && form.values && 'name' in form.values
+			? (form.values as CreateBucketGroupFormValues)
+			: undefined
+	);
+
 	const amountFormatter = $derived(new Intl.NumberFormat(numberLocale, {
 		maximumFractionDigits: 8
 	}));
+	const bucketGroupOptions = $derived(buildBucketGroupOptions(data.bucketGroups, data.buckets));
+	const bucketGroupPathById = $derived(new Map(bucketGroupOptions.map((group) => [group.id, group.path])));
 
 	onMount(() => {
 		numberLocale = window.navigator.language;
@@ -76,6 +100,72 @@
 		const network = balance.assetNetwork ? ` ${balance.assetNetwork}` : '';
 
 		return `${amountFormatter.format(balance.amount)} ${balance.assetCode}${network}`;
+	}
+
+	function buildBucketGroupOptions(groups: BucketGroup[], buckets: Bucket[]): BucketGroupOption[] {
+		const bucketsByGroupId = new Map<number, number>();
+		const childrenByParentId = new Map<number | null, BucketGroup[]>();
+
+		for (const bucket of buckets) {
+			if (bucket.groupId === null) {
+				continue;
+			}
+
+			bucketsByGroupId.set(bucket.groupId, (bucketsByGroupId.get(bucket.groupId) ?? 0) + 1);
+		}
+
+		for (const group of groups) {
+			const parentGroupId = group.parentGroupId ?? null;
+			const siblings = childrenByParentId.get(parentGroupId) ?? [];
+			siblings.push(group);
+			childrenByParentId.set(parentGroupId, siblings);
+		}
+
+		for (const siblings of childrenByParentId.values()) {
+			siblings.sort((first, second) => first.name.localeCompare(second.name));
+		}
+
+		const options: BucketGroupOption[] = [];
+		const seenGroupIds = new Set<number>();
+
+		function walk(group: BucketGroup, depth: number, parentPath: string): number {
+			if (seenGroupIds.has(group.id)) {
+				return 0;
+			}
+
+			seenGroupIds.add(group.id);
+
+			const bucketCount = bucketsByGroupId.get(group.id) ?? 0;
+			const path = parentPath ? `${parentPath} / ${group.name}` : group.name;
+			const option: BucketGroupOption = {
+				...group,
+				bucketCount,
+				depth,
+				label: `${'- '.repeat(depth)}${group.name}`,
+				path,
+				totalBucketCount: bucketCount
+			};
+
+			options.push(option);
+
+			for (const childGroup of childrenByParentId.get(group.id) ?? []) {
+				option.totalBucketCount += walk(childGroup, depth + 1, path);
+			}
+
+			return option.totalBucketCount;
+		}
+
+		for (const rootGroup of childrenByParentId.get(null) ?? []) {
+			walk(rootGroup, 0, '');
+		}
+
+		for (const group of groups) {
+			if (!seenGroupIds.has(group.id)) {
+				walk(group, 0, '');
+			}
+		}
+
+		return options;
 	}
 
 	async function signOut() {
@@ -126,11 +216,12 @@
 			</div>
 		</div>
 
-		<form
-			method="POST"
-			action="?/createBucket"
-			class="h-fit rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
-		>
+		<aside class="grid h-fit gap-5">
+			<form
+				method="POST"
+				action="?/createBucket"
+				class="h-fit rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
+			>
 			<h2 class="text-base font-semibold text-white">New bucket</h2>
 
 			{#if form?.action === 'createBucket' && form?.error}
@@ -227,7 +318,81 @@
 			>
 				Add bucket
 			</button>
-		</form>
+			</form>
+
+			<section class="rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20">
+				<div class="flex items-center justify-between gap-3">
+					<h2 class="text-base font-semibold text-white">Bucket groups</h2>
+					<span class="text-sm text-zinc-400">{data.bucketGroups.length}</span>
+				</div>
+
+				{#if form?.action === 'createBucketGroup' && form?.error}
+					<p class="mt-4 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
+						{form.error}
+					</p>
+				{:else if form?.action === 'createBucketGroup' && form?.success}
+					<p class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-100">
+						Group saved.
+					</p>
+				{/if}
+
+				<form method="POST" action="?/createBucketGroup" class="mt-4 grid gap-4">
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Name
+						<input
+							name="name"
+							required
+							value={createBucketGroupValues?.name ?? ''}
+							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							placeholder="Bank, cards"
+						/>
+					</label>
+
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Parent
+						<select
+							name="parentGroupId"
+							value={String(createBucketGroupValues?.parentGroupId ?? '')}
+							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+						>
+							<option value="">Root group</option>
+							{#each bucketGroupOptions as group}
+								<option value={group.id}>{group.label}</option>
+							{/each}
+						</select>
+					</label>
+
+					<button
+						type="submit"
+						class="w-full rounded-md border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						Add group
+					</button>
+				</form>
+
+				{#if bucketGroupOptions.length === 0}
+					<p class="mt-5 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-3 text-sm text-zinc-500">
+						No groups yet.
+					</p>
+				{:else}
+					<ul class="mt-5 divide-y divide-zinc-800 border-t border-zinc-800">
+						{#each bucketGroupOptions as group}
+							<li class="flex items-center justify-between gap-3 py-2.5">
+								<div class="min-w-0" style={`padding-left: ${group.depth * 0.75}rem`}>
+									<p class="truncate text-sm font-medium text-zinc-100">{group.name}</p>
+									<p class="truncate text-xs text-zinc-500">{group.path}</p>
+								</div>
+								<span
+									class="shrink-0 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
+								>
+									{group.totalBucketCount}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		</aside>
 
 		<section class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
 			<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
@@ -250,6 +415,8 @@
 			{:else}
 				<ul class="divide-y divide-zinc-800">
 					{#each data.buckets as bucket}
+						{@const bucketGroupPath =
+							bucket.groupId === null ? null : bucketGroupPathById.get(bucket.groupId)}
 						<li class="grid gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
 							<div class="min-w-0">
 								<form
@@ -289,7 +456,13 @@
 									</p>
 								{/if}
 
-								<p class="mt-1 text-sm text-zinc-500">Created {bucket.createdAt}</p>
+								<p class="mt-1 text-sm text-zinc-500">
+									{#if bucketGroupPath}
+										Group: {bucketGroupPath}. Created {bucket.createdAt}
+									{:else}
+										No group. Created {bucket.createdAt}
+									{/if}
+								</p>
 							</div>
 
 							<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:min-w-80">
