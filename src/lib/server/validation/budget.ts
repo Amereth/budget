@@ -24,7 +24,8 @@ export const txKindSchema = type("'income' | 'expense'");
 
 export const createBucketSchema = type({
 	name: 'string >= 1',
-	kind: bucketKindSchema
+	kind: bucketKindSchema,
+	groupId: nullableEntityIdSchema
 });
 
 export const createBucketWithBalanceSchema = type({

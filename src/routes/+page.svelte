@@ -49,6 +49,7 @@
 	type CreateBucketFormValues = {
 		name?: string;
 		kind?: keyof typeof bucketKindLabels;
+		groupId?: number | null;
 		balances?: BalanceFormValue[];
 	};
 
@@ -259,6 +260,20 @@
 					<option value="exchange">Exchange</option>
 					<option value="savings">Savings</option>
 					<option value="other">Other</option>
+				</select>
+			</label>
+
+			<label class="mt-4 grid gap-2 text-sm font-medium text-zinc-200">
+				Group
+				<select
+					name="groupId"
+					value={String(createBucketValues?.groupId ?? '')}
+					class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+				>
+					<option value="">No group</option>
+					{#each bucketGroupOptions as group}
+						<option value={group.id}>{group.label}</option>
+					{/each}
 				</select>
 			</label>
 

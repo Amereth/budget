@@ -22,6 +22,7 @@ type BucketKind = (typeof bucketKinds)[number];
 type BucketFormValues = {
 	name: string;
 	kind: BucketKind;
+	groupId: number | null;
 	balances: BucketBalanceFormValues[];
 };
 
@@ -57,9 +58,11 @@ function validateBucketForm(formData: FormData) {
 	const initialBalanceValues = formData.getAll('initialBalance');
 	const assetCodeValues = formData.getAll('assetCode');
 	const balanceRowCount = Math.max(1, initialBalanceValues.length, assetCodeValues.length);
+	const rawGroupId = String(formData.get('groupId') ?? '').trim();
 	const values: BucketFormValues = {
 		name: String(formData.get('name') ?? '').trim(),
 		kind: isBucketKind(String(formData.get('kind') ?? '')) ? String(formData.get('kind')) as BucketKind : 'other',
+		groupId: rawGroupId === '' || rawGroupId === 'null' ? null : Number(rawGroupId),
 		balances: Array.from({ length: balanceRowCount }, (_, index) => ({
 			initialBalance: String(initialBalanceValues[index] || '0').trim(),
 			assetCode: String(assetCodeValues[index] || 'USD').trim()
@@ -67,7 +70,8 @@ function validateBucketForm(formData: FormData) {
 	};
 	const bucketValidation = createBucketSchema({
 		name: values.name,
-		kind: values.kind
+		kind: values.kind,
+		groupId: values.groupId
 	});
 
 	if (bucketValidation instanceof type.errors) {
@@ -481,10 +485,27 @@ export const actions: Actions = {
 			});
 		}
 
+		if (validation.data.groupId !== null) {
+			const bucketGroup = db
+				.select({ id: bucketGroups.id })
+				.from(bucketGroups)
+				.where(eq(bucketGroups.id, validation.data.groupId))
+				.get();
+
+			if (!bucketGroup) {
+				return fail(404, {
+					action: 'createBucket',
+					error: 'Group was not found.',
+					values: validation.values
+				});
+			}
+		}
+
 		db.insert(buckets)
 			.values({
 				name: validation.data.name,
-				kind: validation.data.kind
+				kind: validation.data.kind,
+				groupId: validation.data.groupId
 			})
 			.run();
 
@@ -537,6 +558,7 @@ export const actions: Actions = {
 			values: {
 				name: '',
 				kind: validation.data.kind,
+				groupId: validation.data.groupId,
 				balances: [
 					{
 						initialBalance: '0',
