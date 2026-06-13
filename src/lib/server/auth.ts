@@ -7,22 +7,27 @@ import { passkey } from '@better-auth/passkey';
 
 import { db } from '$lib/server/db';
 import * as schema from '$lib/server/db/schema';
-import { consumeInvite, createInviteAuthKey, getValidInviteByContext } from '$lib/server/invites';
+import {
+	consumeInvite,
+	createInviteAuthKey,
+	getInviteStatusByContext,
+	getInviteStatusMessage
+} from '$lib/server/invites';
 
 const authUrl = process.env.BETTER_AUTH_URL ?? 'http://localhost:5173';
 const authOrigin = new URL(authUrl).origin;
 const rpID = new URL(authUrl).hostname;
 
 function requireInvite(context: string | null | undefined) {
-	const invite = getValidInviteByContext(context);
+	const status = getInviteStatusByContext(context);
 
-	if (!invite) {
+	if (status.state !== 'valid') {
 		throw new APIError('BAD_REQUEST', {
-			message: 'Invalid or expired invite.'
+			message: getInviteStatusMessage(status)
 		});
 	}
 
-	return invite;
+	return status.invite;
 }
 
 export const auth = betterAuth({

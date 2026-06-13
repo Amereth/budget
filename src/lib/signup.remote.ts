@@ -2,21 +2,21 @@ import { command } from '$app/server';
 import { error } from '@sveltejs/kit';
 import { type } from 'arktype';
 
-import { createRegistrationContext, getValidInviteByToken } from '$lib/server/invites';
+import { createRegistrationContext, getInviteStatusByToken, getInviteStatusMessage } from '$lib/server/invites';
 
 const signupContextInputSchema = type({
 	inviteToken: 'string >= 1'
 });
 
 export const createSignupContext = command(signupContextInputSchema, ({ inviteToken }) => {
-	const invite = getValidInviteByToken(inviteToken);
+	const status = getInviteStatusByToken(inviteToken);
 
-	if (!invite) {
-		error(400, 'Invalid or expired invite.');
+	if (status.state !== 'valid') {
+		error(400, getInviteStatusMessage(status));
 	}
 
 	return {
-		context: createRegistrationContext(invite),
-		name: invite.name
+		context: createRegistrationContext(status.invite),
+		name: status.invite.name
 	};
 });

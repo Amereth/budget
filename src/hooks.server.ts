@@ -9,7 +9,42 @@ function isPublicPath(pathname: string) {
 	return publicPathPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+function getSignupRedirect(pathname: string, searchParams: URLSearchParams) {
+	const invite = searchParams.get('invite');
+
+	if (pathname === '/' && invite) {
+		const params = new URLSearchParams({ invite });
+
+		return `/signup?${params.toString()}`;
+	}
+
+	if (pathname === '/login') {
+		const next = searchParams.get('next');
+
+		if (!next) {
+			return null;
+		}
+
+		const nextUrl = new URL(next, 'http://localhost');
+		const nextInvite = nextUrl.searchParams.get('invite');
+
+		if (nextUrl.pathname === '/' && nextInvite) {
+			const params = new URLSearchParams({ invite: nextInvite });
+
+			return `/signup?${params.toString()}`;
+		}
+	}
+
+	return null;
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
+	const signupRedirect = getSignupRedirect(event.url.pathname, event.url.searchParams);
+
+	if (signupRedirect) {
+		throw redirect(303, signupRedirect);
+	}
+
 	const session = await auth.api.getSession({
 		headers: event.request.headers
 	});

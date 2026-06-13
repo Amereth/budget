@@ -10,6 +10,15 @@ Install dependencies:
 bun install
 ```
 
+Create a local env file and set an auth secret:
+
+```sh
+cp .env.example .env
+openssl rand -base64 48
+```
+
+Paste the generated value into `BETTER_AUTH_SECRET`. It must be at least 32 characters.
+
 Create or update the local SQLite database:
 
 ```sh

@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { db } from './db';
 import { userInvites, type UserInvite } from './db/schema';
@@ -14,6 +14,22 @@ type RegistrationContextPayload = {
 	tokenHash: string;
 	exp: number;
 };
+
+type ValidInviteStatus = {
+	state: 'valid';
+	invite: UserInvite;
+};
+
+type InvalidInviteStatus =
+	| {
+			state: 'not_found';
+	  }
+	| {
+			state: 'used' | 'expired';
+			invite: UserInvite;
+	  };
+
+export type InviteStatus = ValidInviteStatus | InvalidInviteStatus;
 
 export type CreateInviteInput = {
 	name?: string;
@@ -112,38 +128,101 @@ export function parseRegistrationContext(context: string | null | undefined) {
 }
 
 export function getValidInviteByToken(token: string) {
-	return db
+	const status = getInviteStatusByToken(token);
+
+	return status.state === 'valid' ? status.invite : null;
+}
+
+export function getInviteStatusByToken(token: string): InviteStatus {
+	const invite = db
 		.select()
 		.from(userInvites)
-		.where(
-			and(
-				eq(userInvites.tokenHash, hashInviteToken(token.trim())),
-				isNull(userInvites.usedAt),
-				gt(userInvites.expiresAt, new Date())
-			)
-		)
+		.where(eq(userInvites.tokenHash, hashInviteToken(token.trim())))
 		.get();
+
+	if (!invite) {
+		return {
+			state: 'not_found'
+		};
+	}
+
+	if (invite.usedAt) {
+		return {
+			state: 'used',
+			invite
+		};
+	}
+
+	if (invite.expiresAt <= new Date()) {
+		return {
+			state: 'expired',
+			invite
+		};
+	}
+
+	return {
+		state: 'valid',
+		invite
+	};
 }
 
 export function getValidInviteByContext(context: string | null | undefined) {
+	const status = getInviteStatusByContext(context);
+
+	return status.state === 'valid' ? status.invite : null;
+}
+
+export function getInviteStatusByContext(context: string | null | undefined): InviteStatus {
 	const parsed = parseRegistrationContext(context);
 
 	if (!parsed) {
-		return null;
+		return {
+			state: 'not_found'
+		};
 	}
 
-	return db
+	const invite = db
 		.select()
 		.from(userInvites)
-		.where(
-			and(
-				eq(userInvites.id, parsed.inviteId),
-				eq(userInvites.tokenHash, parsed.tokenHash),
-				isNull(userInvites.usedAt),
-				gt(userInvites.expiresAt, new Date())
-			)
-		)
+		.where(and(eq(userInvites.id, parsed.inviteId), eq(userInvites.tokenHash, parsed.tokenHash)))
 		.get();
+
+	if (!invite) {
+		return {
+			state: 'not_found'
+		};
+	}
+
+	if (invite.usedAt) {
+		return {
+			state: 'used',
+			invite
+		};
+	}
+
+	if (invite.expiresAt <= new Date()) {
+		return {
+			state: 'expired',
+			invite
+		};
+	}
+
+	return {
+		state: 'valid',
+		invite
+	};
+}
+
+export function getInviteStatusMessage(status: InvalidInviteStatus) {
+	if (status.state === 'not_found') {
+		return 'Invite token was not found. Make sure it was generated against the same database as this running app.';
+	}
+
+	if (status.state === 'used') {
+		return 'Invite token has already been used.';
+	}
+
+	return `Invite token expired at ${status.invite.expiresAt.toISOString()}.`;
 }
 
 export function createInvite(input: CreateInviteInput) {
