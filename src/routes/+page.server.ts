@@ -19,14 +19,19 @@ type BucketBalance = {
 	assetNetwork: string | null;
 };
 
+type BucketRow = {
+	id: number;
+	name: string;
+	kind: string;
+	groupId: number | null;
+	assetId: number | null;
+	createdAt: string;
+};
+
 type BucketTagValue = {
 	id: number;
 	name: string;
 };
-
-function isBucketBalance(balance: BucketBalance | null): balance is BucketBalance {
-	return balance !== null && Math.abs(balance.amount) > Number.EPSILON;
-}
 
 function incrementCount(counts: Map<number, number>, bucketId: number) {
 	counts.set(bucketId, (counts.get(bucketId) ?? 0) + 1);
@@ -42,6 +47,32 @@ function addBalance(
 	bucketBalances.set(assetId, (bucketBalances.get(assetId) ?? 0) + amount);
 	balances.set(bucketId, bucketBalances);
 }
+
+function getBucketBalance(
+	bucket: BucketRow,
+	balances: Map<number, Map<number, number>>,
+	assetsById: Map<number, { code: string; network: string | null }>
+): BucketBalance | null {
+	const bucketBalances = balances.get(bucket.id);
+	const assetId = bucket.assetId ?? bucketBalances?.keys().next().value;
+
+	if (!assetId) {
+		return null;
+	}
+
+	const asset = assetsById.get(assetId);
+
+	if (!asset) {
+		return null;
+	}
+
+	return {
+		amount: bucketBalances?.get(assetId) ?? 0,
+		assetCode: asset.code,
+		assetNetwork: asset.network
+	};
+}
+
 export const load: PageServerLoad = () => {
 	const bucketGroupRows = db
 		.select({
@@ -60,6 +91,7 @@ export const load: PageServerLoad = () => {
 			name: buckets.name,
 			kind: buckets.kind,
 			groupId: buckets.groupId,
+			assetId: buckets.assetId,
 			createdAt: buckets.createdAt
 		})
 		.from(buckets)
@@ -156,20 +188,7 @@ export const load: PageServerLoad = () => {
 					: (swapCounts.get(bucket.id) ?? 0) > 0
 						? 'Bucket has swap history.'
 						: '',
-			balances: [...(balances.get(bucket.id)?.entries() ?? [])]
-				.map(([assetId, amount]) => {
-					const asset = assetsById.get(assetId);
-
-					return asset
-						? {
-								amount,
-								assetCode: asset.code,
-								assetNetwork: asset.network
-							}
-						: null;
-				})
-				.filter(isBucketBalance)
-				.sort((a, b) => a.assetCode.localeCompare(b.assetCode))
+			balance: getBucketBalance(bucket, balances, assetsById)
 		}))
 	};
 };

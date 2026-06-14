@@ -1,7 +1,7 @@
 import { asc, desc } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
-import { assets, bucketSwaps, buckets, tx } from '$lib/server/db/schema';
+import { assets, bucketGroups, bucketSwaps, buckets, tx } from '$lib/server/db/schema';
 
 import type { PageServerLoad } from './$types';
 
@@ -10,6 +10,13 @@ type BucketCurrency = {
 	assetCode: string;
 	assetNetwork: string | null;
 	amount: number;
+};
+
+type BucketRow = {
+	id: number;
+	name: string;
+	groupId: number | null;
+	assetId: number | null;
 };
 
 function addBalance(
@@ -23,19 +30,53 @@ function addBalance(
 	balances.set(bucketId, bucketBalances);
 }
 
-function isBucketCurrency(currency: BucketCurrency | null): currency is BucketCurrency {
-	return currency !== null && Math.abs(currency.amount) > Number.EPSILON;
-}
-
 function formatAsset(code: string, network: string | null) {
 	return network ? `${code} ${network}` : code;
 }
 
+function getBucketCurrency(
+	bucket: BucketRow,
+	balances: Map<number, Map<number, number>>,
+	assetsById: Map<number, { code: string; network: string | null }>
+): BucketCurrency | null {
+	const bucketBalances = balances.get(bucket.id);
+	const assetId = bucket.assetId ?? bucketBalances?.keys().next().value;
+
+	if (!assetId) {
+		return null;
+	}
+
+	const asset = assetsById.get(assetId);
+
+	if (!asset) {
+		return null;
+	}
+
+	return {
+		assetId,
+		assetCode: asset.code,
+		assetNetwork: asset.network,
+		amount: bucketBalances?.get(assetId) ?? 0
+	};
+}
+
 export const load: PageServerLoad = () => {
+	const bucketGroupRows = db
+		.select({
+			id: bucketGroups.id,
+			name: bucketGroups.name,
+			parentGroupId: bucketGroups.parentGroupId
+		})
+		.from(bucketGroups)
+		.orderBy(asc(bucketGroups.parentGroupId), asc(bucketGroups.name))
+		.all();
+
 	const bucketRows = db
 		.select({
 			id: buckets.id,
-			name: buckets.name
+			name: buckets.name,
+			groupId: buckets.groupId,
+			assetId: buckets.assetId
 		})
 		.from(buckets)
 		.orderBy(asc(buckets.name))
@@ -91,23 +132,10 @@ export const load: PageServerLoad = () => {
 	const bucketsById = new Map(bucketRows.map((bucket) => [bucket.id, bucket]));
 
 	return {
+		bucketGroups: bucketGroupRows,
 		buckets: bucketRows.map((bucket) => ({
 			...bucket,
-			currencies: [...(balances.get(bucket.id)?.entries() ?? [])]
-				.map(([assetId, amount]) => {
-					const asset = assetsById.get(assetId);
-
-					return asset
-						? {
-								assetId,
-								assetCode: asset.code,
-								assetNetwork: asset.network,
-								amount
-							}
-						: null;
-				})
-				.filter(isBucketCurrency)
-				.sort((a, b) => a.assetCode.localeCompare(b.assetCode))
+			currency: getBucketCurrency(bucket, balances, assetsById)
 		})),
 		swaps: swapRows.map((swap) => {
 			const fromAsset = assetsById.get(swap.fromAssetId);

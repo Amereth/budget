@@ -153,11 +153,16 @@ export const buckets = sqliteTable(
 			.notNull()
 			.default('other'),
 		groupId: integer('group_id').references(() => bucketGroups.id, { onDelete: 'set null' }),
+		assetId: integer('asset_id').references(() => assets.id),
 		createdAt: text('created_at')
 			.notNull()
 			.default(sql`(datetime('now'))`)
 	},
-	(table) => [index('bucket_name_idx').on(table.name), index('bucket_group_idx').on(table.groupId)]
+	(table) => [
+		index('bucket_name_idx').on(table.name),
+		index('bucket_group_idx').on(table.groupId),
+		index('bucket_asset_idx').on(table.assetId)
+	]
 );
 
 export const bucketTags = sqliteTable(
@@ -342,6 +347,10 @@ export const bucketRelations = relations(buckets, ({ one, many }) => ({
 		fields: [buckets.groupId],
 		references: [bucketGroups.id]
 	}),
+	asset: one(assets, {
+		fields: [buckets.assetId],
+		references: [assets.id]
+	}),
 	tags: many(bucketTagAssignments),
 	tx: many(tx),
 	swapsFrom: many(bucketSwaps, { relationName: 'fromBucket' }),
@@ -364,6 +373,7 @@ export const bucketTagAssignmentRelations = relations(bucketTagAssignments, ({ o
 }));
 
 export const assetRelations = relations(assets, ({ many }) => ({
+	buckets: many(buckets),
 	tx: many(tx),
 	swapsFrom: many(bucketSwaps, { relationName: 'fromAsset' }),
 	swapsTo: many(bucketSwaps, { relationName: 'toAsset' })

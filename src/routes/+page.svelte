@@ -14,7 +14,6 @@
 
 	let { data }: { data: PageData } = $props()
 	let numberLocale = $state('en-US')
-	let nextBalanceRowId = 0
 	let isGroupEditMode = $state(false)
 	let draggedBucketId = $state<number | null>(null)
 	let activeDropTargetKey = $state<string | null>(null)
@@ -30,25 +29,6 @@
 	let bucketMessage = $state('')
 	let bucketMoveError = $state('')
 	let bucketMoveErrorBucketId = $state<number | null>(null)
-
-	type BalanceFormValue = {
-		initialBalance: string
-		assetCode: string
-	}
-
-	type BalanceFormRow = BalanceFormValue & {
-		id: number
-	}
-
-	function createBalanceRow(balance?: Partial<BalanceFormValue>): BalanceFormRow {
-		return {
-			id: nextBalanceRowId++,
-			initialBalance: balance?.initialBalance ?? '0',
-			assetCode: balance?.assetCode ?? 'USD'
-		}
-	}
-
-	let balanceRows = $state<BalanceFormRow[]>([createBalanceRow()])
 
 	const bucketKindLabels = {
 		card: 'Card',
@@ -361,31 +341,6 @@
 		await goto('/login')
 	}
 
-	function addBalanceRow() {
-		balanceRows = [
-			...balanceRows,
-			createBalanceRow({
-				initialBalance: '0',
-				assetCode: balanceRows.at(-1)?.assetCode ?? 'USD'
-			})
-		]
-	}
-
-	function removeBalanceRow(id: number) {
-		if (balanceRows.length === 1) {
-			return
-		}
-
-		balanceRows = balanceRows.filter((row) => row.id !== id)
-	}
-
-	function getInputValue(event: Event) {
-		return (event.currentTarget as HTMLInputElement).value
-	}
-
-	function updateBalanceRow(id: number, values: Partial<BalanceFormValue>) {
-		balanceRows = balanceRows.map((row) => (row.id === id ? { ...row, ...values } : row))
-	}
 </script>
 
 <svelte:head>
@@ -540,14 +495,12 @@
 
 			<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:min-w-80">
 				<div class="grid place-content-center gap-2 sm:justify-end">
-					{#if bucket.balances.length === 0}
+					{#if !bucket.balance}
 						<span class="px-2.5 text-sm font-medium text-zinc-100">-</span>
 					{:else}
-						{#each bucket.balances as balance}
-							<span class="px-2.5 text-sm font-medium text-zinc-100">
-								{formatBalance(balance)}
-							</span>
-						{/each}
+						<span class="px-2.5 text-sm font-medium text-zinc-100">
+							{formatBalance(bucket.balance)}
+						</span>
 					{/if}
 				</div>
 
@@ -682,7 +635,6 @@
 					const submitOk = await bucketForm.submit()
 
 					if (submitOk && bucketForm.result?.success) {
-						balanceRows = [createBalanceRow()]
 						await tick()
 						bucketForm.element.reset()
 						createBucketMessage = 'Bucket saved.'
@@ -775,57 +727,30 @@
 				</div>
 
 				<div class="mt-4 grid gap-3">
-					<div class="flex items-center justify-between gap-3">
-						<p class="text-sm font-medium text-zinc-200">Balances</p>
-						<button
-							type="button"
-							onclick={addBalanceRow}
-							class="rounded-md border border-zinc-700 px-2 py-1 text-xs font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-						>
-							Add
-						</button>
+					<p class="text-sm font-medium text-zinc-200">Balance</p>
+
+					<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+							Initial balance
+							<input
+								name="initialBalance"
+								type="number"
+								step="0.01"
+								value="0"
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							/>
+						</label>
+
+						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+							Asset
+							<input
+								name="assetCode"
+								required
+								value="USD"
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							/>
+						</label>
 					</div>
-
-					{#each balanceRows as balanceRow, index (balanceRow.id)}
-						<div class="grid gap-2">
-							<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
-								<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-									Balance {index + 1}
-									<input
-										name="initialBalance[]"
-										type="number"
-										step="0.01"
-										value={balanceRow.initialBalance}
-										oninput={(event) =>
-											updateBalanceRow(balanceRow.id, { initialBalance: getInputValue(event) })}
-										class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-									/>
-								</label>
-
-								<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-									Asset
-									<input
-										name="assetCode[]"
-										required
-										value={balanceRow.assetCode}
-										oninput={(event) =>
-											updateBalanceRow(balanceRow.id, { assetCode: getInputValue(event) })}
-										class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-									/>
-								</label>
-							</div>
-
-							{#if balanceRows.length > 1}
-								<button
-									type="button"
-									onclick={() => removeBalanceRow(balanceRow.id)}
-									class="justify-self-start rounded-md px-2 py-1 text-xs font-semibold text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
-								>
-									Remove balance
-								</button>
-							{/if}
-						</div>
-					{/each}
 				</div>
 
 				<button

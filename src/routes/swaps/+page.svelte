@@ -9,7 +9,14 @@
 	let formMessage = $state('')
 
 	type Bucket = PageData['buckets'][number]
-	type BucketCurrency = Bucket['currencies'][number]
+	type BucketCurrency = NonNullable<Bucket['currency']>
+	type BucketGroup = PageData['bucketGroups'][number]
+
+	type BucketOptionGroup = {
+		id: number | null
+		label: string
+		buckets: Bucket[]
+	}
 
 	function today() {
 		return new Date().toISOString().slice(0, 10)
@@ -27,21 +34,16 @@
 		return data.buckets.find((bucket) => String(bucket.id) === bucketId)
 	}
 
-	function getFirstCurrencyId(bucketId: string) {
-		return String(getBucket(bucketId)?.currencies[0]?.assetId ?? '')
-	}
-
 	const initialFromBucketId = getInitialFromBucketId()
 	const initialToBucketId = getInitialToBucketId(initialFromBucketId)
 
 	let fromBucketId = $state(initialFromBucketId)
 	let toBucketId = $state(initialToBucketId)
-	let fromAssetId = $state(getFirstCurrencyId(initialFromBucketId))
-	let toAssetId = $state(getFirstCurrencyId(initialToBucketId))
 	let occurredOn = $state(today())
 
 	const fromBucket = $derived(getBucket(fromBucketId))
 	const toBucket = $derived(getBucket(toBucketId))
+	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
 	const amountFormatter = $derived(
 		new Intl.NumberFormat(numberLocale, {
 			maximumFractionDigits: 8
@@ -67,33 +69,73 @@
 
 	function handleFromBucketChange(event: Event) {
 		fromBucketId = getSelectValue(event)
-		fromAssetId = getFirstCurrencyId(fromBucketId)
 
 		if (fromBucketId === toBucketId) {
 			toBucketId = getInitialToBucketId(fromBucketId)
-			toAssetId = getFirstCurrencyId(toBucketId)
 		}
 	}
 
 	function handleToBucketChange(event: Event) {
 		toBucketId = getSelectValue(event)
-		toAssetId = getFirstCurrencyId(toBucketId)
-	}
-
-	function handleFromAssetChange(event: Event) {
-		fromAssetId = getSelectValue(event)
-	}
-
-	function handleToAssetChange(event: Event) {
-		toAssetId = getSelectValue(event)
 	}
 
 	function resetSwapForm() {
 		fromBucketId = getInitialFromBucketId()
 		toBucketId = getInitialToBucketId(fromBucketId)
-		fromAssetId = getFirstCurrencyId(fromBucketId)
-		toAssetId = getFirstCurrencyId(toBucketId)
 		occurredOn = today()
+	}
+
+	function buildBucketGroupPath(group: BucketGroup, groupsById: Map<number, BucketGroup>) {
+		const names = [group.name]
+		const seenGroupIds = new Set([group.id])
+		let parentGroupId = group.parentGroupId
+
+		while (parentGroupId !== null) {
+			const parent = groupsById.get(parentGroupId)
+
+			if (!parent || seenGroupIds.has(parent.id)) {
+				break
+			}
+
+			names.unshift(parent.name)
+			seenGroupIds.add(parent.id)
+			parentGroupId = parent.parentGroupId
+		}
+
+		return names.join(' / ')
+	}
+
+	function buildBucketOptionGroups(groups: BucketGroup[], buckets: Bucket[]): BucketOptionGroup[] {
+		const groupsById = new Map(groups.map((group) => [group.id, group]))
+		const bucketsByGroupId = new Map<number | null, Bucket[]>()
+
+		for (const bucket of buckets) {
+			const groupId = bucket.groupId ?? null
+			const groupBuckets = bucketsByGroupId.get(groupId) ?? []
+			groupBuckets.push(bucket)
+			bucketsByGroupId.set(groupId, groupBuckets)
+		}
+
+		const optionGroups: BucketOptionGroup[] = groups
+			.map((group) => ({
+				id: group.id,
+				label: buildBucketGroupPath(group, groupsById),
+				buckets: bucketsByGroupId.get(group.id) ?? []
+			}))
+			.filter((group) => group.buckets.length > 0)
+			.sort((a, b) => a.label.localeCompare(b.label))
+
+		const ungroupedBuckets = bucketsByGroupId.get(null) ?? []
+
+		if (ungroupedBuckets.length > 0) {
+			optionGroups.push({
+				id: null,
+				label: 'No group',
+				buckets: ungroupedBuckets
+			})
+		}
+
+		return optionGroups
 	}
 
 	function formatAssetLabel(currency: Pick<BucketCurrency, 'assetCode' | 'assetNetwork'>) {
@@ -114,6 +156,18 @@
 		return dateFormatter.format(new Date(`${date}T00:00:00`))
 	}
 </script>
+
+{#snippet bucketOptions(disabledBucketId = '')}
+	{#each bucketOptionGroups as group}
+		<optgroup label={group.label}>
+			{#each group.buckets as bucket}
+				<option value={String(bucket.id)} disabled={String(bucket.id) === disabledBucketId}>
+					{bucket.name}
+				</option>
+			{/each}
+		</optgroup>
+	{/each}
+{/snippet}
 
 <svelte:head>
 	<title>Swaps · Budget</title>
@@ -194,56 +248,24 @@
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						>
 							<option value="">Choose bucket</option>
-							{#each data.buckets as bucket}
-								<option value={String(bucket.id)}>{bucket.name}</option>
-							{/each}
+							{@render bucketOptions()}
 						</select>
 					</label>
 
-					{#if fromBucket && fromBucket.currencies.length > 1}
-						<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-							Currency
-							<select
-								name="fromAssetId"
-								required
-								value={fromAssetId}
-								onchange={handleFromAssetChange}
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							>
-								{#each fromBucket.currencies as currency}
-									<option value={String(currency.assetId)}>{formatCurrencyOption(currency)}</option>
-								{/each}
-							</select>
-						</label>
-					{:else}
-						<input
-							type="hidden"
-							name="fromAssetId"
-							value={fromBucket?.currencies[0]?.assetId ?? ''}
-						/>
-						{#if fromBucket?.currencies.length === 1}
-							<p
-								class="mt-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
-							>
-								{formatCurrencyOption(fromBucket.currencies[0])}
-							</p>
-						{/if}
+					<input type="hidden" name="fromAssetId" value={fromBucket?.currency?.assetId ?? ''} />
+					{#if fromBucket?.currency}
+						<p
+							class="mt-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
+						>
+							{formatCurrencyOption(fromBucket.currency)}
+						</p>
+					{:else if fromBucket}
+						<p
+							class="mt-3 rounded-md border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-sm text-amber-100"
+						>
+							This bucket has no currency to send.
+						</p>
 					{/if}
-
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						New currency
-						<input
-							name="fromAssetCode"
-							required={fromBucket?.currencies.length === 0}
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							placeholder={fromBucket && fromBucket.currencies.length > 0
-								? 'Optional, e.g. EUR'
-								: 'USD'}
-						/>
-						<span class="text-xs font-normal text-zinc-500">
-							Use this when the bucket does not have that currency yet.
-						</span>
-					</label>
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
 						Amount sent
@@ -272,54 +294,30 @@
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						>
 							<option value="">Choose bucket</option>
-							{#each data.buckets as bucket}
-								<option value={String(bucket.id)} disabled={String(bucket.id) === fromBucketId}>
-									{bucket.name}
-								</option>
-							{/each}
+							{@render bucketOptions(fromBucketId)}
 						</select>
 					</label>
 
-					{#if toBucket && toBucket.currencies.length > 1}
+					<input type="hidden" name="toAssetId" value={toBucket?.currency?.assetId ?? ''} />
+					{#if toBucket?.currency}
+						<p
+							class="mt-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
+						>
+							{formatCurrencyOption(toBucket.currency)}
+						</p>
+					{:else if toBucket}
 						<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-							Currency
-							<select
-								name="toAssetId"
-								required
-								value={toAssetId}
-								onchange={handleToAssetChange}
+							New currency
+							<input
+								name="toAssetCode"
 								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							>
-								{#each toBucket.currencies as currency}
-									<option value={String(currency.assetId)}>{formatCurrencyOption(currency)}</option>
-								{/each}
-							</select>
+								placeholder="USD"
+							/>
+							<span class="text-xs font-normal text-zinc-500">
+								Use this to set the bucket currency.
+							</span>
 						</label>
-					{:else}
-						<input type="hidden" name="toAssetId" value={toBucket?.currencies[0]?.assetId ?? ''} />
-						{#if toBucket?.currencies.length === 1}
-							<p
-								class="mt-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
-							>
-								{formatCurrencyOption(toBucket.currencies[0])}
-							</p>
-						{/if}
 					{/if}
-
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						New currency
-						<input
-							name="toAssetCode"
-							required={toBucket?.currencies.length === 0}
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							placeholder={toBucket && toBucket.currencies.length > 0
-								? 'Optional, e.g. EUR'
-								: 'USD'}
-						/>
-						<span class="text-xs font-normal text-zinc-500">
-							Use this when the bucket does not have that currency yet.
-						</span>
-					</label>
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
 						Amount received

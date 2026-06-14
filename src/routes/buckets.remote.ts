@@ -26,22 +26,13 @@ import {
 type BucketKind = typeof bucketKindSchema.infer;
 type MaybeArray<T> = T | T[];
 
-type BucketBalanceFormValues = {
-	initialBalance: string;
-	assetCode: string;
-};
-
 type BucketFormValues = {
 	name: string;
 	kind: BucketKind;
 	groupId: number | null;
 	tagIds: number[];
 	newTagNames: string[];
-	balances: BucketBalanceFormValues[];
-};
-
-type ValidBucketOpeningBalance = {
-	amount: string;
+	initialBalance: string;
 	assetCode: string;
 };
 
@@ -51,8 +42,8 @@ type CreateBucketFormInput = {
 	groupId: string | number;
 	tagId: MaybeArray<string | number>;
 	newTagNames: string;
-	initialBalance: MaybeArray<string | number>;
-	assetCode: MaybeArray<string>;
+	initialBalance: string | number;
+	assetCode: string;
 };
 
 type UpdateBucketFormInput = {
@@ -91,8 +82,8 @@ const createBucketFormSchema = type({
 	groupId: scalarFormValueSchema,
 	'tagId?': scalarFormListSchema,
 	'newTagNames?': 'string',
-	initialBalance: scalarFormListSchema,
-	assetCode: 'string | string[]'
+	initialBalance: scalarFormValueSchema,
+	assetCode: 'string'
 });
 
 const updateBucketFormSchema = type({
@@ -155,9 +146,6 @@ function parseNewTagNames(value: string | undefined) {
 }
 
 function validateBucketForm(data: Partial<CreateBucketFormInput>) {
-	const initialBalanceValues = getAll(data.initialBalance);
-	const assetCodeValues = getAll(data.assetCode);
-	const balanceRowCount = Math.max(1, initialBalanceValues.length, assetCodeValues.length);
 	const kind = String(data.kind ?? '');
 	const values: BucketFormValues = {
 		name: String(data.name ?? '').trim(),
@@ -165,10 +153,8 @@ function validateBucketForm(data: Partial<CreateBucketFormInput>) {
 		groupId: parseNullableEntityId(data.groupId),
 		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId))),
 		newTagNames: parseNewTagNames(data.newTagNames),
-		balances: Array.from({ length: balanceRowCount }, (_, index) => ({
-			initialBalance: String(initialBalanceValues[index] || '0').trim(),
-			assetCode: String(assetCodeValues[index] || 'USD').trim()
-		}))
+		initialBalance: String(data.initialBalance || '0').trim(),
+		assetCode: String(data.assetCode || 'USD').trim()
 	};
 	const bucketValidation = createBucketSchema({
 		name: values.name,
@@ -185,29 +171,23 @@ function validateBucketForm(data: Partial<CreateBucketFormInput>) {
 		};
 	}
 
-	const balances: ValidBucketOpeningBalance[] = [];
+	const openingBalanceValidation = createBucketOpeningBalanceSchema({
+		amount: values.initialBalance || '0',
+		assetCode: values.assetCode || 'USD'
+	});
 
-	for (const [index, balance] of values.balances.entries()) {
-		const validation = createBucketOpeningBalanceSchema({
-			amount: balance.initialBalance || '0',
-			assetCode: balance.assetCode || 'USD'
-		});
-
-		if (validation instanceof type.errors) {
-			return {
-				success: false as const,
-				error: `Balance ${index + 1}: ${validation.summary}`
-			};
-		}
-
-		balances.push(validation);
+	if (openingBalanceValidation instanceof type.errors) {
+		return {
+			success: false as const,
+			error: openingBalanceValidation.summary
+		};
 	}
 
 	return {
 		success: true as const,
 		data: {
 			...bucketValidation,
-			balances
+			openingBalance: openingBalanceValidation
 		}
 	};
 }
@@ -484,12 +464,19 @@ export const createBucket = form(createBucketFormSchema, (data, issue): BucketFo
 		tagIds.add(tagId);
 	}
 
+	const assetId = getOrCreateAsset(validation.data.openingBalance.assetCode);
+
+	if (!assetId) {
+		error(500, `Could not prepare ${validation.data.openingBalance.assetCode} asset.`);
+	}
+
 	const bucket = db
 		.insert(buckets)
 		.values({
 			name: validation.data.name,
 			kind: validation.data.kind,
-			groupId: validation.data.groupId
+			groupId: validation.data.groupId,
+			assetId
 		})
 		.returning({ id: buckets.id })
 		.get();
@@ -503,19 +490,9 @@ export const createBucket = form(createBucketFormSchema, (data, issue): BucketFo
 			.run();
 	}
 
-	for (const balance of validation.data.balances) {
-		const openingBalance = Number(balance.amount);
+	const openingBalance = Number(validation.data.openingBalance.amount);
 
-		if (openingBalance === 0) {
-			continue;
-		}
-
-		const assetId = getOrCreateAsset(balance.assetCode);
-
-		if (!assetId) {
-			error(500, `Could not prepare ${balance.assetCode} asset.`);
-		}
-
+	if (openingBalance !== 0) {
 		db.insert(tx)
 			.values({
 				kind: openingBalance > 0 ? 'income' : 'expense',
