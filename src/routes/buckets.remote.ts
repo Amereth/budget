@@ -9,7 +9,7 @@ import {
 	bucketGroups,
 	bucketTagAssignments,
 	bucketTags,
-	bucketTransfers,
+	bucketSwaps,
 	buckets,
 	tx,
 	txLabels
@@ -641,16 +641,14 @@ export const deleteBucket = form(deleteBucketFormSchema, (data, issue): BucketFo
 		invalid('Bucket cannot be deleted while it has outgoing transactions.');
 	}
 
-	const transfer = db
-		.select({ id: bucketTransfers.id })
-		.from(bucketTransfers)
-		.where(
-			or(eq(bucketTransfers.fromBucketId, validation.data.id), eq(bucketTransfers.toBucketId, validation.data.id))
-		)
+	const swap = db
+		.select({ id: bucketSwaps.id })
+		.from(bucketSwaps)
+		.where(or(eq(bucketSwaps.fromBucketId, validation.data.id), eq(bucketSwaps.toBucketId, validation.data.id)))
 		.get();
 
-	if (transfer) {
-		invalid('Bucket cannot be deleted while it has transfer history.');
+	if (swap) {
+		invalid('Bucket cannot be deleted while it has swap history.');
 	}
 
 	const bucketTxIds = db

@@ -6,7 +6,7 @@ import {
 	bucketGroups,
 	bucketTagAssignments,
 	bucketTags,
-	bucketTransfers,
+	bucketSwaps,
 	buckets,
 	tx
 } from '$lib/server/db/schema';
@@ -107,7 +107,7 @@ export const load: PageServerLoad = () => {
 
 	const balances = new Map<number, Map<number, number>>();
 	const outgoingTxCounts = new Map<number, number>();
-	const transferCounts = new Map<number, number>();
+	const swapCounts = new Map<number, number>();
 
 	for (const transaction of db
 		.select({
@@ -126,21 +126,21 @@ export const load: PageServerLoad = () => {
 		}
 	}
 
-	for (const transfer of db
+	for (const swap of db
 		.select({
-			fromBucketId: bucketTransfers.fromBucketId,
-			fromAssetId: bucketTransfers.fromAssetId,
-			fromAmount: bucketTransfers.fromAmount,
-			toBucketId: bucketTransfers.toBucketId,
-			toAssetId: bucketTransfers.toAssetId,
-			toAmount: bucketTransfers.toAmount
+			fromBucketId: bucketSwaps.fromBucketId,
+			fromAssetId: bucketSwaps.fromAssetId,
+			fromAmount: bucketSwaps.fromAmount,
+			toBucketId: bucketSwaps.toBucketId,
+			toAssetId: bucketSwaps.toAssetId,
+			toAmount: bucketSwaps.toAmount
 		})
-		.from(bucketTransfers)
+		.from(bucketSwaps)
 		.all()) {
-		addBalance(balances, transfer.fromBucketId, transfer.fromAssetId, -Number(transfer.fromAmount));
-		addBalance(balances, transfer.toBucketId, transfer.toAssetId, Number(transfer.toAmount));
-		incrementCount(transferCounts, transfer.fromBucketId);
-		incrementCount(transferCounts, transfer.toBucketId);
+		addBalance(balances, swap.fromBucketId, swap.fromAssetId, -Number(swap.fromAmount));
+		addBalance(balances, swap.toBucketId, swap.toAssetId, Number(swap.toAmount));
+		incrementCount(swapCounts, swap.fromBucketId);
+		incrementCount(swapCounts, swap.toBucketId);
 	}
 
 	return {
@@ -149,12 +149,12 @@ export const load: PageServerLoad = () => {
 		buckets: bucketRows.map((bucket) => ({
 			...bucket,
 			tags: (tagsByBucketId.get(bucket.id) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
-			canDelete: (outgoingTxCounts.get(bucket.id) ?? 0) === 0 && (transferCounts.get(bucket.id) ?? 0) === 0,
+			canDelete: (outgoingTxCounts.get(bucket.id) ?? 0) === 0 && (swapCounts.get(bucket.id) ?? 0) === 0,
 			deleteBlockReason:
 				(outgoingTxCounts.get(bucket.id) ?? 0) > 0
 					? 'Bucket has outgoing transactions.'
-					: (transferCounts.get(bucket.id) ?? 0) > 0
-						? 'Bucket has transfer history.'
+					: (swapCounts.get(bucket.id) ?? 0) > 0
+						? 'Bucket has swap history.'
 						: '',
 			balances: [...(balances.get(bucket.id)?.entries() ?? [])]
 				.map(([assetId, amount]) => {

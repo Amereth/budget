@@ -276,8 +276,8 @@ export const txLabels = sqliteTable(
 	]
 );
 
-export const bucketTransfers = sqliteTable(
-	'bucket_transfer',
+export const bucketSwaps = sqliteTable(
+	'bucket_swap',
 	{
 		id: integer('id').primaryKey({ autoIncrement: true }),
 		fromBucketId: integer('from_bucket_id')
@@ -303,27 +303,27 @@ export const bucketTransfers = sqliteTable(
 			.default(sql`(datetime('now'))`)
 	},
 	(table) => [
-		index('bucket_transfer_from_bucket_idx').on(table.fromBucketId),
-		index('bucket_transfer_to_bucket_idx').on(table.toBucketId),
-		index('bucket_transfer_from_asset_idx').on(table.fromAssetId),
-		index('bucket_transfer_to_asset_idx').on(table.toAssetId),
-		index('bucket_transfer_occurred_on_idx').on(table.occurredOn)
+		index('bucket_swap_from_bucket_idx').on(table.fromBucketId),
+		index('bucket_swap_to_bucket_idx').on(table.toBucketId),
+		index('bucket_swap_from_asset_idx').on(table.fromAssetId),
+		index('bucket_swap_to_asset_idx').on(table.toAssetId),
+		index('bucket_swap_occurred_on_idx').on(table.occurredOn)
 	]
 );
 
-export const bucketTransferLabels = sqliteTable(
-	'bucket_transfer_label',
+export const bucketSwapLabels = sqliteTable(
+	'bucket_swap_label',
 	{
-		bucketTransferId: integer('bucket_transfer_id')
+		bucketSwapId: integer('bucket_swap_id')
 			.notNull()
-			.references(() => bucketTransfers.id, { onDelete: 'cascade' }),
+			.references(() => bucketSwaps.id, { onDelete: 'cascade' }),
 		labelId: integer('label_id')
 			.notNull()
 			.references(() => labels.id, { onDelete: 'cascade' })
 	},
 	(table) => [
-		primaryKey({ columns: [table.bucketTransferId, table.labelId] }),
-		index('bucket_transfer_label_label_idx').on(table.labelId)
+		primaryKey({ columns: [table.bucketSwapId, table.labelId] }),
+		index('bucket_swap_label_label_idx').on(table.labelId)
 	]
 );
 
@@ -344,8 +344,8 @@ export const bucketRelations = relations(buckets, ({ one, many }) => ({
 	}),
 	tags: many(bucketTagAssignments),
 	tx: many(tx),
-	transfersFrom: many(bucketTransfers, { relationName: 'fromBucket' }),
-	transfersTo: many(bucketTransfers, { relationName: 'toBucket' })
+	swapsFrom: many(bucketSwaps, { relationName: 'fromBucket' }),
+	swapsTo: many(bucketSwaps, { relationName: 'toBucket' })
 }));
 
 export const bucketTagRelations = relations(bucketTags, ({ many }) => ({
@@ -365,8 +365,8 @@ export const bucketTagAssignmentRelations = relations(bucketTagAssignments, ({ o
 
 export const assetRelations = relations(assets, ({ many }) => ({
 	tx: many(tx),
-	transfersFrom: many(bucketTransfers, { relationName: 'fromAsset' }),
-	transfersTo: many(bucketTransfers, { relationName: 'toAsset' })
+	swapsFrom: many(bucketSwaps, { relationName: 'fromAsset' }),
+	swapsTo: many(bucketSwaps, { relationName: 'toAsset' })
 }));
 
 export const txCategoryRelations = relations(txCategories, ({ many }) => ({
@@ -375,7 +375,7 @@ export const txCategoryRelations = relations(txCategories, ({ many }) => ({
 
 export const labelRelations = relations(labels, ({ many }) => ({
 	txLabels: many(txLabels),
-	bucketTransferLabels: many(bucketTransferLabels)
+	bucketSwapLabels: many(bucketSwapLabels)
 }));
 
 export const txRelations = relations(tx, ({ one, many }) => ({
@@ -405,37 +405,37 @@ export const txLabelRelations = relations(txLabels, ({ one }) => ({
 	})
 }));
 
-export const bucketTransferRelations = relations(bucketTransfers, ({ one, many }) => ({
+export const bucketSwapRelations = relations(bucketSwaps, ({ one, many }) => ({
 	fromBucket: one(buckets, {
-		fields: [bucketTransfers.fromBucketId],
+		fields: [bucketSwaps.fromBucketId],
 		references: [buckets.id],
 		relationName: 'fromBucket'
 	}),
 	fromAsset: one(assets, {
-		fields: [bucketTransfers.fromAssetId],
+		fields: [bucketSwaps.fromAssetId],
 		references: [assets.id],
 		relationName: 'fromAsset'
 	}),
 	toBucket: one(buckets, {
-		fields: [bucketTransfers.toBucketId],
+		fields: [bucketSwaps.toBucketId],
 		references: [buckets.id],
 		relationName: 'toBucket'
 	}),
 	toAsset: one(assets, {
-		fields: [bucketTransfers.toAssetId],
+		fields: [bucketSwaps.toAssetId],
 		references: [assets.id],
 		relationName: 'toAsset'
 	}),
-	labels: many(bucketTransferLabels)
+	labels: many(bucketSwapLabels)
 }));
 
-export const bucketTransferLabelRelations = relations(bucketTransferLabels, ({ one }) => ({
-	bucketTransfer: one(bucketTransfers, {
-		fields: [bucketTransferLabels.bucketTransferId],
-		references: [bucketTransfers.id]
+export const bucketSwapLabelRelations = relations(bucketSwapLabels, ({ one }) => ({
+	bucketSwap: one(bucketSwaps, {
+		fields: [bucketSwapLabels.bucketSwapId],
+		references: [bucketSwaps.id]
 	}),
 	label: one(labels, {
-		fields: [bucketTransferLabels.labelId],
+		fields: [bucketSwapLabels.labelId],
 		references: [labels.id]
 	})
 }));
@@ -527,8 +527,8 @@ export type NewTx = typeof tx.$inferInsert;
 export type TxLabel = typeof txLabels.$inferSelect;
 export type NewTxLabel = typeof txLabels.$inferInsert;
 
-export type BucketTransfer = typeof bucketTransfers.$inferSelect;
-export type NewBucketTransfer = typeof bucketTransfers.$inferInsert;
+export type BucketSwap = typeof bucketSwaps.$inferSelect;
+export type NewBucketSwap = typeof bucketSwaps.$inferInsert;
 
-export type BucketTransferLabel = typeof bucketTransferLabels.$inferSelect;
-export type NewBucketTransferLabel = typeof bucketTransferLabels.$inferInsert;
+export type BucketSwapLabel = typeof bucketSwapLabels.$inferSelect;
+export type NewBucketSwapLabel = typeof bucketSwapLabels.$inferInsert;

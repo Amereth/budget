@@ -111,7 +111,7 @@ export const assignTxLabelSchema = type({
 	labelId: entityIdSchema
 });
 
-export const createBucketTransferSchema = type({
+export const createBucketSwapSchema = type({
 	fromBucketId: entityIdSchema,
 	fromAssetId: entityIdSchema,
 	fromAmount: decimalAmountSchema,
@@ -122,8 +122,8 @@ export const createBucketTransferSchema = type({
 	occurredOn: dateSchema
 });
 
-export const assignBucketTransferLabelSchema = type({
-	bucketTransferId: entityIdSchema,
+export const assignBucketSwapLabelSchema = type({
+	bucketSwapId: entityIdSchema,
 	labelId: entityIdSchema
 });
 
@@ -143,5 +143,5 @@ export type CreateTxCategoryInput = typeof createTxCategorySchema.infer;
 export type CreateLabelInput = typeof createLabelSchema.infer;
 export type CreateTxInput = typeof createTxSchema.infer;
 export type AssignTxLabelInput = typeof assignTxLabelSchema.infer;
-export type CreateBucketTransferInput = typeof createBucketTransferSchema.infer;
-export type AssignBucketTransferLabelInput = typeof assignBucketTransferLabelSchema.infer;
+export type CreateBucketSwapInput = typeof createBucketSwapSchema.infer;
+export type AssignBucketSwapLabelInput = typeof assignBucketSwapLabelSchema.infer;
