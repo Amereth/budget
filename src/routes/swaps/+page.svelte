@@ -298,7 +298,6 @@
 						</select>
 					</label>
 
-					<input type="hidden" name="toAssetId" value={toBucket?.currency?.assetId ?? ''} />
 					{#if toBucket?.currency}
 						<p
 							class="mt-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
@@ -306,17 +305,11 @@
 							{formatCurrencyOption(toBucket.currency)}
 						</p>
 					{:else if toBucket}
-						<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-							New currency
-							<input
-								name="toAssetCode"
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-								placeholder="USD"
-							/>
-							<span class="text-xs font-normal text-zinc-500">
-								Use this to set the bucket currency.
-							</span>
-						</label>
+						<p
+							class="mt-3 rounded-md border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-sm text-amber-100"
+						>
+							This bucket has no currency to receive.
+						</p>
 					{/if}
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
@@ -339,7 +332,6 @@
 					Description
 					<input
 						name="description"
-						required
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						placeholder="Move cash to card"
 					/>

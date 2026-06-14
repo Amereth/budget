@@ -48,13 +48,30 @@ function addBalance(
 	balances.set(bucketId, bucketBalances);
 }
 
+function getPreferredAssetId(bucketBalances: Map<number, number> | undefined, assetId: number | null) {
+	const configuredAmount = assetId === null ? 0 : (bucketBalances?.get(assetId) ?? 0);
+	let preferredAssetId = assetId;
+	let preferredAmount = Math.abs(configuredAmount);
+
+	for (const [candidateAssetId, amount] of bucketBalances ?? []) {
+		const absoluteAmount = Math.abs(amount);
+
+		if (absoluteAmount > preferredAmount) {
+			preferredAssetId = candidateAssetId;
+			preferredAmount = absoluteAmount;
+		}
+	}
+
+	return preferredAssetId;
+}
+
 function getBucketBalance(
 	bucket: BucketRow,
 	balances: Map<number, Map<number, number>>,
 	assetsById: Map<number, { code: string; network: string | null }>
 ): BucketBalance | null {
 	const bucketBalances = balances.get(bucket.id);
-	const assetId = bucket.assetId ?? bucketBalances?.keys().next().value;
+	const assetId = getPreferredAssetId(bucketBalances, bucket.assetId);
 
 	if (!assetId) {
 		return null;

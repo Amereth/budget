@@ -733,7 +733,7 @@
 						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
 							Initial balance
 							<input
-								name="initialBalance"
+								name="initialBalance[]"
 								type="number"
 								step="0.01"
 								value="0"
@@ -744,7 +744,7 @@
 						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
 							Asset
 							<input
-								name="assetCode"
+								name="assetCode[]"
 								required
 								value="USD"
 								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"

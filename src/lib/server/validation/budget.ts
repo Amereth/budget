@@ -118,7 +118,7 @@ export const createBucketSwapSchema = type({
 	toBucketId: entityIdSchema,
 	toAssetId: entityIdSchema,
 	toAmount: decimalAmountSchema,
-	description: 'string >= 1',
+	description: 'string',
 	occurredOn: dateSchema
 });
 

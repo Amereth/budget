@@ -42,8 +42,8 @@ type CreateBucketFormInput = {
 	groupId: string | number;
 	tagId: MaybeArray<string | number>;
 	newTagNames: string;
-	initialBalance: string | number;
-	assetCode: string;
+	initialBalance: MaybeArray<string | number>;
+	assetCode: MaybeArray<string>;
 };
 
 type UpdateBucketFormInput = {
@@ -82,8 +82,8 @@ const createBucketFormSchema = type({
 	groupId: scalarFormValueSchema,
 	'tagId?': scalarFormListSchema,
 	'newTagNames?': 'string',
-	initialBalance: scalarFormValueSchema,
-	assetCode: 'string'
+	initialBalance: scalarFormListSchema,
+	assetCode: 'string | string[]'
 });
 
 const updateBucketFormSchema = type({
@@ -153,8 +153,8 @@ function validateBucketForm(data: Partial<CreateBucketFormInput>) {
 		groupId: parseNullableEntityId(data.groupId),
 		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId))),
 		newTagNames: parseNewTagNames(data.newTagNames),
-		initialBalance: String(data.initialBalance || '0').trim(),
-		assetCode: String(data.assetCode || 'USD').trim()
+		initialBalance: String(getFirst(data.initialBalance) || '0').trim(),
+		assetCode: String(getFirst(data.assetCode) || 'USD').trim()
 	};
 	const bucketValidation = createBucketSchema({
 		name: values.name,

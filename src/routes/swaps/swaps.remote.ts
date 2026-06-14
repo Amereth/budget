@@ -1,7 +1,7 @@
 import { form, getRequestEvent } from '$app/server';
 import { error, invalid } from '@sveltejs/kit';
 import { type } from 'arktype';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
 import { assets, bucketSwaps, buckets, tx } from '$lib/server/db/schema';
@@ -14,8 +14,6 @@ const createSwapFormSchema = type({
 	fromAssetId: scalarFormValueSchema,
 	fromAmount: scalarFormValueSchema,
 	toBucketId: scalarFormValueSchema,
-	toAssetId: scalarFormValueSchema,
-	'toAssetCode?': 'string',
 	toAmount: scalarFormValueSchema,
 	description: 'string',
 	occurredOn: 'string'
@@ -64,6 +62,23 @@ function addBalance(balances: Map<number, number>, assetId: number, amount: numb
 	balances.set(assetId, (balances.get(assetId) ?? 0) + amount);
 }
 
+function getPreferredAssetId(balances: Map<number, number>, assetId: number | null) {
+	const configuredAmount = assetId === null ? 0 : (balances.get(assetId) ?? 0);
+	let preferredAssetId = assetId;
+	let preferredAmount = Math.abs(configuredAmount);
+
+	for (const [candidateAssetId, amount] of balances) {
+		const absoluteAmount = Math.abs(amount);
+
+		if (absoluteAmount > preferredAmount) {
+			preferredAssetId = candidateAssetId;
+			preferredAmount = absoluteAmount;
+		}
+	}
+
+	return preferredAssetId;
+}
+
 function getBucketCurrency(bucket: BucketRecord): BucketCurrency | null {
 	const balances = new Map<number, number>();
 
@@ -101,7 +116,7 @@ function getBucketCurrency(bucket: BucketRecord): BucketCurrency | null {
 		}
 	}
 
-	const assetId = bucket.assetId ?? balances.keys().next().value;
+	const assetId = getPreferredAssetId(balances, bucket.assetId);
 
 	return assetId ? { assetId, amount: balances.get(assetId) ?? 0 } : null;
 }
@@ -115,60 +130,6 @@ function resolveExistingAsset(assetIdValue: string | number, emptyMessage: strin
 
 	if (!getAsset(assetId)) {
 		invalid(missingMessage);
-	}
-
-	return assetId;
-}
-
-function getOrCreateAsset(code: string) {
-	const existing = db
-		.select({ id: assets.id })
-		.from(assets)
-		.where(and(eq(assets.code, code), isNull(assets.network)))
-		.get();
-
-	if (existing) {
-		return existing.id;
-	}
-
-	db.insert(assets).values({ code, kind: 'fiat', network: null, decimals: 2 }).run();
-
-	return db
-		.select({ id: assets.id })
-		.from(assets)
-		.where(and(eq(assets.code, code), isNull(assets.network)))
-		.get()?.id;
-}
-
-function resolveDestinationAsset(
-	existingCurrency: BucketCurrency | null,
-	assetIdValue: string | number,
-	assetCodeValue: string | undefined
-) {
-	const assetCode = String(assetCodeValue ?? '').trim();
-
-	if (existingCurrency) {
-		if (assetCode) {
-			invalid('Destination bucket already has a currency.');
-		}
-
-		const assetId = parseEntityId(assetIdValue);
-
-		if (assetId !== existingCurrency.assetId) {
-			invalid('Destination currency does not match bucket currency.');
-		}
-
-		return existingCurrency.assetId;
-	}
-
-	if (!assetCode) {
-		invalid('Enter a destination currency.');
-	}
-
-	const assetId = getOrCreateAsset(assetCode);
-
-	if (!assetId) {
-		error(500, `Could not prepare ${assetCode} asset.`);
 	}
 
 	return assetId;
@@ -211,14 +172,16 @@ export const createSwap = form(createSwapFormSchema, (data, issue): SwapFormResu
 		invalid(issue.fromAssetId('Source currency does not match bucket currency.'));
 	}
 
-	const toAssetId = resolveDestinationAsset(toCurrency, data.toAssetId, data.toAssetCode);
-	const shouldSetToBucketAsset = !toCurrency;
+	if (!toCurrency) {
+		invalid(issue.toBucketId('Destination bucket has no currency to receive.'));
+	}
+
 	const values = {
 		fromBucketId,
 		fromAssetId,
 		fromAmount: String(data.fromAmount ?? '').trim(),
 		toBucketId,
-		toAssetId,
+		toAssetId: toCurrency.assetId,
 		toAmount: String(data.toAmount ?? '').trim(),
 		description: String(data.description ?? '').trim(),
 		occurredOn: String(data.occurredOn ?? '').trim() || getToday()
@@ -227,10 +190,6 @@ export const createSwap = form(createSwapFormSchema, (data, issue): SwapFormResu
 
 	if (validation instanceof type.errors) {
 		invalid(validation.summary);
-	}
-
-	if (shouldSetToBucketAsset) {
-		db.update(buckets).set({ assetId: validation.toAssetId }).where(eq(buckets.id, validation.toBucketId)).run();
 	}
 
 	const result = db
