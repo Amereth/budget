@@ -3,14 +3,24 @@ import { fail } from '@sveltejs/kit';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
-import { assets, bucketGroups, bucketTransfers, buckets, tx, txLabels } from '$lib/server/db/schema';
+import {
+	assets,
+	bucketGroups,
+	bucketTagAssignments,
+	bucketTags,
+	bucketTransfers,
+	buckets,
+	tx,
+	txLabels
+} from '$lib/server/db/schema';
 import {
 	createBucketGroupSchema,
 	createBucketOpeningBalanceSchema,
 	createBucketSchema,
 	deleteBucketSchema,
 	renameBucketSchema,
-	setBucketGroupSchema
+	setBucketGroupSchema,
+	updateBucketSchema
 } from '$lib/server/validation/budget';
 
 import type { Actions, PageServerLoad } from './$types';
@@ -23,6 +33,8 @@ type BucketFormValues = {
 	name: string;
 	kind: BucketKind;
 	groupId: number | null;
+	tagIds: number[];
+	newTagNames: string[];
 	balances: BucketBalanceFormValues[];
 };
 
@@ -42,6 +54,11 @@ type BucketBalance = {
 	assetNetwork: string | null;
 };
 
+type BucketTagValue = {
+	id: number;
+	name: string;
+};
+
 function isBucketKind(value: string): value is BucketKind {
 	return bucketKinds.includes(value as BucketKind);
 }
@@ -54,6 +71,19 @@ function incrementCount(counts: Map<number, number>, bucketId: number) {
 	counts.set(bucketId, (counts.get(bucketId) ?? 0) + 1);
 }
 
+function uniqueValues<T>(values: T[]) {
+	return [...new Set(values)];
+}
+
+function parseNewTagNames(value: FormDataEntryValue | null) {
+	return uniqueValues(
+		String(value ?? '')
+			.split(',')
+			.map((name) => name.trim())
+			.filter(Boolean)
+	);
+}
+
 function validateBucketForm(formData: FormData) {
 	const initialBalanceValues = formData.getAll('initialBalance');
 	const assetCodeValues = formData.getAll('assetCode');
@@ -63,6 +93,8 @@ function validateBucketForm(formData: FormData) {
 		name: String(formData.get('name') ?? '').trim(),
 		kind: isBucketKind(String(formData.get('kind') ?? '')) ? String(formData.get('kind')) as BucketKind : 'other',
 		groupId: rawGroupId === '' || rawGroupId === 'null' ? null : Number(rawGroupId),
+		tagIds: uniqueValues(formData.getAll('tagId').map((tagId) => Number(tagId))),
+		newTagNames: parseNewTagNames(formData.get('newTagNames')),
 		balances: Array.from({ length: balanceRowCount }, (_, index) => ({
 			initialBalance: String(initialBalanceValues[index] || '0').trim(),
 			assetCode: String(assetCodeValues[index] || 'USD').trim()
@@ -71,7 +103,9 @@ function validateBucketForm(formData: FormData) {
 	const bucketValidation = createBucketSchema({
 		name: values.name,
 		kind: values.kind,
-		groupId: values.groupId
+		groupId: values.groupId,
+		tagIds: values.tagIds,
+		newTagNames: values.newTagNames
 	});
 
 	if (bucketValidation instanceof type.errors) {
@@ -117,6 +151,29 @@ function validateRenameBucketForm(formData: FormData) {
 		name: String(formData.get('name') ?? '').trim()
 	};
 	const validation = renameBucketSchema(values);
+
+	if (validation instanceof type.errors) {
+		return {
+			success: false as const,
+			error: validation.summary,
+			values
+		};
+	}
+
+	return {
+		success: true as const,
+		data: validation,
+		values
+	};
+}
+
+function validateUpdateBucketForm(formData: FormData) {
+	const values = {
+		id: Number(formData.get('id')),
+		name: String(formData.get('name') ?? '').trim(),
+		tagIds: uniqueValues(formData.getAll('tagId').map((tagId) => Number(tagId)))
+	};
+	const validation = updateBucketSchema(values);
 
 	if (validation instanceof type.errors) {
 		return {
@@ -220,6 +277,26 @@ function getOrCreateAsset(code: string) {
 		.get()?.id;
 }
 
+function getOrCreateBucketTag(name: string) {
+	const existing = db
+		.select({ id: bucketTags.id })
+		.from(bucketTags)
+		.where(eq(bucketTags.name, name))
+		.get();
+
+	if (existing) {
+		return existing.id;
+	}
+
+	db.insert(bucketTags).values({ name }).run();
+
+	return db
+		.select({ id: bucketTags.id })
+		.from(bucketTags)
+		.where(eq(bucketTags.name, name))
+		.get()?.id;
+}
+
 function addBalance(
 	balances: Map<number, Map<number, number>>,
 	bucketId: number,
@@ -267,6 +344,35 @@ export const load: PageServerLoad = () => {
 		.from(buckets)
 		.orderBy(asc(buckets.name))
 		.all();
+
+	const bucketTagRows = db
+		.select({
+			id: bucketTags.id,
+			name: bucketTags.name
+		})
+		.from(bucketTags)
+		.orderBy(asc(bucketTags.name))
+		.all();
+	const bucketTagsById = new Map(bucketTagRows.map((tag) => [tag.id, tag]));
+	const tagsByBucketId = new Map<number, BucketTagValue[]>();
+
+	for (const assignment of db
+		.select({
+			bucketId: bucketTagAssignments.bucketId,
+			tagId: bucketTagAssignments.tagId
+		})
+		.from(bucketTagAssignments)
+		.all()) {
+		const tag = bucketTagsById.get(assignment.tagId);
+
+		if (!tag) {
+			continue;
+		}
+
+		const bucketTags = tagsByBucketId.get(assignment.bucketId) ?? [];
+		bucketTags.push(tag);
+		tagsByBucketId.set(assignment.bucketId, bucketTags);
+	}
 
 	const assetRows = db
 		.select({
@@ -318,8 +424,10 @@ export const load: PageServerLoad = () => {
 
 	return {
 		bucketGroups: bucketGroupRows,
+		bucketTags: bucketTagRows,
 		buckets: bucketRows.map((bucket) => ({
 			...bucket,
+			tags: (tagsByBucketId.get(bucket.id) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
 			canDelete: (outgoingTxCounts.get(bucket.id) ?? 0) === 0 && (transferCounts.get(bucket.id) ?? 0) === 0,
 			deleteBlockReason:
 				(outgoingTxCounts.get(bucket.id) ?? 0) > 0
@@ -501,6 +609,41 @@ export const actions: Actions = {
 			}
 		}
 
+		const tagIds = new Set(validation.data.tagIds);
+
+		if (validation.data.tagIds.length > 0) {
+			const existingTagIds = new Set(
+				db
+					.select({ id: bucketTags.id })
+					.from(bucketTags)
+					.where(inArray(bucketTags.id, validation.data.tagIds))
+					.all()
+					.map((tag) => tag.id)
+			);
+
+			if (existingTagIds.size !== validation.data.tagIds.length) {
+				return fail(404, {
+					action: 'createBucket',
+					error: 'One or more tags were not found.',
+					values: validation.values
+				});
+			}
+		}
+
+		for (const tagName of validation.data.newTagNames) {
+			const tagId = getOrCreateBucketTag(tagName);
+
+			if (!tagId) {
+				return fail(500, {
+					action: 'createBucket',
+					error: `Could not prepare ${tagName} tag.`,
+					values: validation.values
+				});
+			}
+
+			tagIds.add(tagId);
+		}
+
 		db.insert(buckets)
 			.values({
 				name: validation.data.name,
@@ -521,6 +664,15 @@ export const actions: Actions = {
 				error: 'Could not create bucket.',
 				values: validation.values
 			});
+		}
+
+		for (const tagId of tagIds) {
+			db.insert(bucketTagAssignments)
+				.values({
+					bucketId: bucket.id,
+					tagId
+				})
+				.run();
 		}
 
 		for (const balance of validation.data.balances) {
@@ -559,6 +711,8 @@ export const actions: Actions = {
 				name: '',
 				kind: validation.data.kind,
 				groupId: validation.data.groupId,
+				tagIds: [],
+				newTagNames: [],
 				balances: [
 					{
 						initialBalance: '0',
@@ -617,6 +771,93 @@ export const actions: Actions = {
 
 		return {
 			action: 'renameBucket',
+			bucketId: validation.data.id,
+			success: true
+		};
+	},
+	updateBucket: async ({ request }) => {
+		const formData = await request.formData();
+		const validation = validateUpdateBucketForm(formData);
+
+		if (!validation.success) {
+			return fail(400, {
+				action: 'updateBucket',
+				bucketId: validation.values.id,
+				error: validation.error,
+				values: validation.values
+			});
+		}
+
+		const bucket = db
+			.select({ id: buckets.id })
+			.from(buckets)
+			.where(eq(buckets.id, validation.data.id))
+			.get();
+
+		if (!bucket) {
+			return fail(404, {
+				action: 'updateBucket',
+				bucketId: validation.data.id,
+				error: 'Bucket was not found.',
+				values: validation.values
+			});
+		}
+
+		const existing = db
+			.select({ id: buckets.id })
+			.from(buckets)
+			.where(eq(buckets.name, validation.data.name))
+			.get();
+
+		if (existing && existing.id !== validation.data.id) {
+			return fail(409, {
+				action: 'updateBucket',
+				bucketId: validation.data.id,
+				error: 'A bucket with this name already exists.',
+				values: validation.values
+			});
+		}
+
+		if (validation.data.tagIds.length > 0) {
+			const existingTagIds = new Set(
+				db
+					.select({ id: bucketTags.id })
+					.from(bucketTags)
+					.where(inArray(bucketTags.id, validation.data.tagIds))
+					.all()
+					.map((tag) => tag.id)
+			);
+
+			if (existingTagIds.size !== validation.data.tagIds.length) {
+				return fail(404, {
+					action: 'updateBucket',
+					bucketId: validation.data.id,
+					error: 'One or more tags were not found.',
+					values: validation.values
+				});
+			}
+		}
+
+		db.update(buckets)
+			.set({
+				name: validation.data.name
+			})
+			.where(eq(buckets.id, validation.data.id))
+			.run();
+
+		db.delete(bucketTagAssignments).where(eq(bucketTagAssignments.bucketId, validation.data.id)).run();
+
+		for (const tagId of validation.data.tagIds) {
+			db.insert(bucketTagAssignments)
+				.values({
+					bucketId: validation.data.id,
+					tagId
+				})
+				.run();
+		}
+
+		return {
+			action: 'updateBucket',
 			bucketId: validation.data.id,
 			success: true
 		};
@@ -692,6 +933,7 @@ export const actions: Actions = {
 			db.delete(tx).where(eq(tx.bucketId, validation.data.id)).run();
 		}
 
+		db.delete(bucketTagAssignments).where(eq(bucketTagAssignments.bucketId, validation.data.id)).run();
 		db.delete(buckets).where(eq(buckets.id, validation.data.id)).run();
 
 		return {

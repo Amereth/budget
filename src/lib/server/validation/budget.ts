@@ -25,7 +25,9 @@ export const txKindSchema = type("'income' | 'expense'");
 export const createBucketSchema = type({
 	name: 'string >= 1',
 	kind: bucketKindSchema,
-	groupId: nullableEntityIdSchema
+	groupId: nullableEntityIdSchema,
+	tagIds: '(number.integer > 0)[]',
+	newTagNames: '(string >= 1)[]'
 });
 
 export const createBucketWithBalanceSchema = type({
@@ -45,6 +47,12 @@ export const renameBucketSchema = type({
 	name: 'string >= 1'
 });
 
+export const updateBucketSchema = type({
+	id: entityIdSchema,
+	name: 'string >= 1',
+	tagIds: '(number.integer > 0)[]'
+});
+
 export const deleteBucketSchema = type({
 	id: entityIdSchema
 });
@@ -52,6 +60,19 @@ export const deleteBucketSchema = type({
 export const createBucketGroupSchema = type({
 	name: 'string >= 1',
 	'parentGroupId?': entityIdSchema
+});
+
+export const createBucketTagSchema = type({
+	name: 'string >= 1'
+});
+
+export const updateBucketTagSchema = type({
+	id: entityIdSchema,
+	name: 'string >= 1'
+});
+
+export const deleteBucketTagSchema = type({
+	id: entityIdSchema
 });
 
 export const setBucketGroupSchema = type({
@@ -110,8 +131,12 @@ export type CreateBucketInput = typeof createBucketSchema.infer;
 export type CreateBucketWithBalanceInput = typeof createBucketWithBalanceSchema.infer;
 export type CreateBucketOpeningBalanceInput = typeof createBucketOpeningBalanceSchema.infer;
 export type RenameBucketInput = typeof renameBucketSchema.infer;
+export type UpdateBucketInput = typeof updateBucketSchema.infer;
 export type DeleteBucketInput = typeof deleteBucketSchema.infer;
 export type CreateBucketGroupInput = typeof createBucketGroupSchema.infer;
+export type CreateBucketTagInput = typeof createBucketTagSchema.infer;
+export type UpdateBucketTagInput = typeof updateBucketTagSchema.infer;
+export type DeleteBucketTagInput = typeof deleteBucketTagSchema.infer;
 export type SetBucketGroupInput = typeof setBucketGroupSchema.infer;
 export type CreateAssetInput = typeof createAssetSchema.infer;
 export type CreateTxCategoryInput = typeof createTxCategorySchema.infer;

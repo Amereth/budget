@@ -160,6 +160,34 @@ export const buckets = sqliteTable(
 	(table) => [uniqueIndex('bucket_name_idx').on(table.name), index('bucket_group_idx').on(table.groupId)]
 );
 
+export const bucketTags = sqliteTable(
+	'bucket_tag',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [uniqueIndex('bucket_tag_name_idx').on(table.name)]
+);
+
+export const bucketTagAssignments = sqliteTable(
+	'bucket_tag_assignment',
+	{
+		bucketId: integer('bucket_id')
+			.notNull()
+			.references(() => buckets.id, { onDelete: 'cascade' }),
+		tagId: integer('tag_id')
+			.notNull()
+			.references(() => bucketTags.id, { onDelete: 'cascade' })
+	},
+	(table) => [
+		primaryKey({ columns: [table.bucketId, table.tagId] }),
+		index('bucket_tag_assignment_tag_idx').on(table.tagId)
+	]
+);
+
 export const assets = sqliteTable(
 	'asset',
 	{
@@ -314,9 +342,25 @@ export const bucketRelations = relations(buckets, ({ one, many }) => ({
 		fields: [buckets.groupId],
 		references: [bucketGroups.id]
 	}),
+	tags: many(bucketTagAssignments),
 	tx: many(tx),
 	transfersFrom: many(bucketTransfers, { relationName: 'fromBucket' }),
 	transfersTo: many(bucketTransfers, { relationName: 'toBucket' })
+}));
+
+export const bucketTagRelations = relations(bucketTags, ({ many }) => ({
+	buckets: many(bucketTagAssignments)
+}));
+
+export const bucketTagAssignmentRelations = relations(bucketTagAssignments, ({ one }) => ({
+	bucket: one(buckets, {
+		fields: [bucketTagAssignments.bucketId],
+		references: [buckets.id]
+	}),
+	tag: one(bucketTags, {
+		fields: [bucketTagAssignments.tagId],
+		references: [bucketTags.id]
+	})
 }));
 
 export const assetRelations = relations(assets, ({ many }) => ({
@@ -461,6 +505,12 @@ export type NewBucketGroup = typeof bucketGroups.$inferInsert;
 
 export type Bucket = typeof buckets.$inferSelect;
 export type NewBucket = typeof buckets.$inferInsert;
+
+export type BucketTag = typeof bucketTags.$inferSelect;
+export type NewBucketTag = typeof bucketTags.$inferInsert;
+
+export type BucketTagAssignment = typeof bucketTagAssignments.$inferSelect;
+export type NewBucketTagAssignment = typeof bucketTagAssignments.$inferInsert;
 
 export type Asset = typeof assets.$inferSelect;
 export type NewAsset = typeof assets.$inferInsert;
