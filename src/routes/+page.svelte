@@ -473,7 +473,8 @@
 				<p
 					class="mt-2 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100"
 				>
-					{editBucketForm.fields.allIssues()?.[0]?.message ?? removeBucketForm.fields.allIssues()?.[0]?.message}
+					{editBucketForm.fields.allIssues()?.[0]?.message ??
+						removeBucketForm.fields.allIssues()?.[0]?.message}
 				</p>
 			{/if}
 
@@ -562,7 +563,7 @@
 			class={`flex cursor-pointer list-none items-center justify-between gap-3 bg-zinc-800/70 px-4 py-3 transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden ${isGroupEditMode ? 'ring-inset ring-emerald-400/20' : ''} ${isActiveDropTarget(group.id) ? 'bg-emerald-950/60 ring-2 ring-emerald-400/50' : ''}`}
 		>
 			<div class="min-w-0">
-				<p class="truncate text-sm font-semibold text-white">{group.name}</p>
+				<p class="truncate text-md font-semibold text-white">{group.name}</p>
 				{#if group.path !== group.name}
 					<p class="truncate text-xs text-zinc-500">{group.path}</p>
 				{/if}
@@ -741,12 +742,7 @@
 						<div class="flex flex-wrap gap-2">
 							{#each data.bucketTags as tag}
 								<label class="cursor-pointer">
-									<input
-										type="checkbox"
-										name="tagId"
-										value={tag.id}
-										class="peer sr-only"
-									/>
+									<input type="checkbox" name="tagId" value={tag.id} class="peer sr-only" />
 									<span
 										class="block rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-300 transition peer-checked:border-emerald-400 peer-checked:bg-emerald-400 peer-checked:text-zinc-950"
 									>
