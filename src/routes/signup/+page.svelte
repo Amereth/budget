@@ -18,21 +18,9 @@
 		}
 	});
 
-	async function createPasskey(event: SubmitEvent) {
-		event.preventDefault();
+	async function createPasskey(context: string) {
 		error = '';
 		isCreating = true;
-
-		let context: string;
-
-		try {
-			const result = await createSignupContext({ inviteToken });
-			context = result.context;
-		} catch (remoteError) {
-			error = remoteError instanceof Error ? remoteError.message : 'Invalid or expired invite.';
-			isCreating = false;
-			return;
-		}
 
 		const result = await authClient.passkey.addPasskey({
 			name: passkeyName.trim() || undefined,
@@ -56,7 +44,28 @@
 
 <main class="grid min-h-screen place-items-center bg-zinc-950 px-5 text-zinc-100">
 	<form
-		onsubmit={createPasskey}
+		{...createSignupContext.enhance(async (signupForm) => {
+			error = '';
+			isCreating = true;
+
+			try {
+				if (!(await signupForm.submit())) {
+					error = signupForm.fields.allIssues()?.[0]?.message ?? 'Invalid or expired invite.';
+					return;
+				}
+
+				if (!signupForm.result?.context) {
+					error = 'Invalid or expired invite.';
+					return;
+				}
+
+				await createPasskey(signupForm.result.context);
+			} catch (remoteError) {
+				error = remoteError instanceof Error ? remoteError.message : 'Invalid or expired invite.';
+			} finally {
+				isCreating = false;
+			}
+		})}
 		class="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl shadow-black/20"
 	>
 		<div class="mb-6">
@@ -73,6 +82,7 @@
 		<label class="grid gap-2 text-sm font-medium text-zinc-200">
 			Invite token
 			<input
+				name="inviteToken"
 				bind:value={inviteToken}
 				required
 				autocomplete="one-time-code"

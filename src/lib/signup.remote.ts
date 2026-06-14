@@ -1,5 +1,5 @@
-import { command } from '$app/server';
-import { error } from '@sveltejs/kit';
+import { form } from '$app/server';
+import { invalid } from '@sveltejs/kit';
 import { type } from 'arktype';
 
 import { createRegistrationContext, getInviteStatusByToken, getInviteStatusMessage } from '$lib/server/invites';
@@ -8,15 +8,31 @@ const signupContextInputSchema = type({
 	inviteToken: 'string >= 1'
 });
 
-export const createSignupContext = command(signupContextInputSchema, ({ inviteToken }) => {
-	const status = getInviteStatusByToken(inviteToken);
+type SignupContextFormInput = {
+	inviteToken: string;
+};
 
-	if (status.state !== 'valid') {
-		error(400, getInviteStatusMessage(status));
+export const createSignupContext = form(
+	signupContextInputSchema,
+	(data, issue): { context: string; name: string } => {
+		const values = {
+			inviteToken: String(data.inviteToken ?? '').trim()
+		};
+		const validation = signupContextInputSchema(values);
+
+		if (validation instanceof type.errors) {
+			invalid(issue.inviteToken(validation.summary));
+		}
+
+		const status = getInviteStatusByToken(validation.inviteToken);
+
+		if (status.state !== 'valid') {
+			invalid(issue.inviteToken(getInviteStatusMessage(status)));
+		}
+
+		return {
+			context: createRegistrationContext(status.invite),
+			name: status.invite.name
+		};
 	}
-
-	return {
-		context: createRegistrationContext(status.invite),
-		name: status.invite.name
-	};
-});
+);

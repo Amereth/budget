@@ -1,12 +1,18 @@
 <script lang="ts">
-	import { enhance } from '$app/forms'
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
 	import { onMount, tick } from 'svelte'
+	import {
+		createBucket,
+		createBucketGroup,
+		deleteBucket,
+		setBucketGroup,
+		updateBucket
+	} from './buckets.remote'
 
-	import type { ActionData, PageData } from './$types'
+	import type { PageData } from './$types'
 
-	let { data, form }: { data: PageData; form: ActionData } = $props()
+	let { data }: { data: PageData } = $props()
 	let numberLocale = $state('en-US')
 	let nextBalanceRowId = 0
 	let isGroupEditMode = $state(false)
@@ -19,6 +25,11 @@
 		bucketId: '',
 		groupId: ''
 	})
+	let createBucketMessage = $state('')
+	let createBucketGroupMessage = $state('')
+	let bucketMessage = $state('')
+	let bucketMoveError = $state('')
+	let bucketMoveErrorBucketId = $state<number | null>(null)
 
 	type BalanceFormValue = {
 		initialBalance: string
@@ -37,14 +48,6 @@
 		}
 	}
 
-	function createBalanceRows(values: { balances?: BalanceFormValue[] } | undefined) {
-		if (!values?.balances?.length) {
-			return [createBalanceRow()]
-		}
-
-		return values.balances.map((balance) => createBalanceRow(balance))
-	}
-
 	let balanceRows = $state<BalanceFormRow[]>([createBalanceRow()])
 
 	const bucketKindLabels = {
@@ -55,26 +58,6 @@
 		exchange: 'Exchange',
 		savings: 'Savings',
 		other: 'Other'
-	}
-
-	type CreateBucketFormValues = {
-		name?: string
-		kind?: keyof typeof bucketKindLabels
-		groupId?: number | null
-		tagIds?: number[]
-		newTagNames?: string[]
-		balances?: BalanceFormValue[]
-	}
-
-	type CreateBucketGroupFormValues = {
-		name?: string
-		parentGroupId?: number | null
-	}
-
-	type UpdateBucketFormValues = {
-		id?: number
-		name?: string
-		tagIds?: number[]
 	}
 
 	type BucketGroup = PageData['bucketGroups'][number]
@@ -98,18 +81,6 @@
 		ungroupedBuckets: Bucket[]
 	}
 
-	const createBucketValues = $derived(
-		form?.action === 'createBucket' && form.values && 'kind' in form.values
-			? (form.values as CreateBucketFormValues)
-			: undefined
-	)
-
-	const createBucketGroupValues = $derived(
-		form?.action === 'createBucketGroup' && form.values && 'name' in form.values
-			? (form.values as CreateBucketGroupFormValues)
-			: undefined
-	)
-
 	const amountFormatter = $derived(
 		new Intl.NumberFormat(numberLocale, {
 			maximumFractionDigits: 8
@@ -120,22 +91,6 @@
 
 	onMount(() => {
 		numberLocale = window.navigator.language
-	})
-
-	$effect(() => {
-		if (form?.action === 'createBucket') {
-			balanceRows = createBalanceRows(createBucketValues)
-		}
-	})
-
-	$effect(() => {
-		if (form?.action === 'updateBucket' && form?.error && form.bucketId) {
-			editingBucketId = form.bucketId
-			editingBucketTagIds =
-				form.values && 'tagIds' in form.values
-					? ((form.values as UpdateBucketFormValues).tagIds ?? [])
-					: []
-		}
 	})
 
 	function formatBalance(balance: {
@@ -276,6 +231,7 @@
 		activeDropTargetKey = null
 		editingBucketId = null
 		editingBucketTagIds = []
+		clearBucketMessage()
 	}
 
 	function startBucketEdit(bucket: Bucket) {
@@ -284,11 +240,27 @@
 		activeDropTargetKey = null
 		editingBucketId = bucket.id
 		editingBucketTagIds = bucket.tags.map((tag) => tag.id)
+		clearBucketMessage()
 	}
 
 	function cancelBucketEdit() {
 		editingBucketId = null
 		editingBucketTagIds = []
+		clearBucketMessage()
+	}
+
+	function clearCreateBucketMessage() {
+		createBucketMessage = ''
+	}
+
+	function clearCreateBucketGroupMessage() {
+		createBucketGroupMessage = ''
+	}
+
+	function clearBucketMessage() {
+		bucketMessage = ''
+		bucketMoveError = ''
+		bucketMoveErrorBucketId = null
 	}
 
 	function isEditingBucket(bucket: Bucket) {
@@ -359,6 +331,7 @@
 		}
 
 		event.preventDefault()
+		clearBucketMessage()
 
 		const bucketId = getDraggedBucketId(event)
 		draggedBucketId = null
@@ -415,6 +388,8 @@
 {#snippet bucketRow(bucket: Bucket)}
 	{@const isEditing = isEditingBucket(bucket)}
 	{@const updateBucketFormId = `update-bucket-${bucket.id}`}
+	{@const editBucketForm = updateBucket.for(bucket.id)}
+	{@const removeBucketForm = deleteBucket.for(bucket.id)}
 	{@const activeEditTags = data.bucketTags.filter((tag) => isBucketEditTagActive(tag.id))}
 	{@const inactiveEditTags = data.bucketTags.filter((tag) => !isBucketEditTagActive(tag.id))}
 
@@ -425,7 +400,18 @@
 		class={`${isEditing ? 'px-4 py-4' : 'grid gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
 	>
 		{#if isEditing}
-			<form id={updateBucketFormId} method="POST" action="?/updateBucket"></form>
+			<form
+				{...editBucketForm.enhance(async (bucketForm) => {
+					clearBucketMessage()
+
+					if ((await bucketForm.submit()) && bucketForm.result?.success) {
+						editingBucketId = null
+						editingBucketTagIds = []
+						bucketMessage = 'Bucket saved.'
+					}
+				})}
+				id={updateBucketFormId}
+			></form>
 			<input form={updateBucketFormId} type="hidden" name="id" value={bucket.id} />
 			{#each editingBucketTagIds as tagId}
 				<input form={updateBucketFormId} type="hidden" name="tagId" value={tagId} />
@@ -436,12 +422,7 @@
 					form={updateBucketFormId}
 					name="name"
 					required
-					value={form?.action === 'updateBucket' &&
-					form.bucketId === bucket.id &&
-					form.values &&
-					'name' in form.values
-						? (form.values as UpdateBucketFormValues).name
-						: bucket.name}
+					value={bucket.name}
 					aria-label="Bucket name"
 					class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 				/>
@@ -450,9 +431,10 @@
 					<button
 						form={updateBucketFormId}
 						type="submit"
-						class="h-10 rounded-md bg-emerald-400 px-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40"
+						disabled={!!editBucketForm.pending}
+						class="h-10 rounded-md bg-emerald-400 px-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 					>
-						Save
+						{editBucketForm.pending ? 'Saving' : 'Save'}
 					</button>
 
 					<button
@@ -463,25 +445,35 @@
 						Cancel
 					</button>
 
-					<form method="POST" action="?/deleteBucket">
+					<form
+						{...removeBucketForm.enhance(async (bucketForm) => {
+							clearBucketMessage()
+
+							if ((await bucketForm.submit()) && bucketForm.result?.success) {
+								editingBucketId = null
+								editingBucketTagIds = []
+								bucketMessage = 'Bucket deleted.'
+							}
+						})}
+					>
 						<input type="hidden" name="id" value={bucket.id} />
 						<button
 							type="submit"
-							disabled={!bucket.canDelete}
+							disabled={!bucket.canDelete || !!removeBucketForm.pending}
 							title={bucket.deleteBlockReason || 'Delete bucket'}
 							class="h-10 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
 						>
-							Delete
+							{removeBucketForm.pending ? 'Deleting' : 'Delete'}
 						</button>
 					</form>
 				</div>
 			</div>
 
-			{#if form?.bucketId === bucket.id && form?.error && (form.action === 'updateBucket' || form.action === 'deleteBucket' || form.action === 'setBucketGroup')}
+			{#if editBucketForm.fields.allIssues()?.[0] || removeBucketForm.fields.allIssues()?.[0]}
 				<p
 					class="mt-2 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100"
 				>
-					{form.error}
+					{editBucketForm.fields.allIssues()?.[0]?.message ?? removeBucketForm.fields.allIssues()?.[0]?.message}
 				</p>
 			{/if}
 
@@ -528,11 +520,11 @@
 			<div class="min-w-0">
 				<h3 class="min-w-0 truncate text-sm font-semibold text-white">{bucket.name}</h3>
 
-				{#if form?.bucketId === bucket.id && form?.error && (form.action === 'updateBucket' || form.action === 'deleteBucket' || form.action === 'setBucketGroup')}
+				{#if removeBucketForm.fields.allIssues()?.[0] || bucketMoveErrorBucketId === bucket.id}
 					<p
 						class="mt-2 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100"
 					>
-						{form.error}
+						{removeBucketForm.fields.allIssues()?.[0]?.message ?? bucketMoveError}
 					</p>
 				{/if}
 			</div>
@@ -620,17 +612,20 @@
 <main class="min-h-screen bg-zinc-950 text-zinc-100">
 	<form
 		bind:this={bucketMoveForm}
-		method="POST"
-		action="?/setBucketGroup"
-		class="hidden"
-		aria-hidden="true"
-		use:enhance={() => {
-			return async ({ update }) => {
-				await update({ reset: false })
+		{...setBucketGroup.enhance(async (bucketGroupForm) => {
+			clearBucketMessage()
+
+			if (await bucketGroupForm.submit()) {
 				draggedBucketId = null
 				activeDropTargetKey = null
+				return
 			}
-		}}
+
+			bucketMoveErrorBucketId = Number(pendingBucketMove.bucketId)
+			bucketMoveError = setBucketGroup.fields.allIssues()?.[0]?.message ?? 'Could not move bucket.'
+		})}
+		class="hidden"
+		aria-hidden="true"
 	>
 		<input type="hidden" name="bucketId" value={pendingBucketMove.bucketId} />
 		<input type="hidden" name="groupId" value={pendingBucketMove.groupId} />
@@ -665,23 +660,31 @@
 
 		<aside class="grid h-fit gap-5">
 			<form
-				method="POST"
-				action="?/createBucket"
+				{...createBucket.enhance(async (bucketForm) => {
+					clearCreateBucketMessage()
+
+					if ((await bucketForm.submit()) && bucketForm.result?.success) {
+						bucketForm.element.reset()
+						balanceRows = [createBalanceRow()]
+						createBucketMessage = 'Bucket saved.'
+					}
+				})}
+				oninput={clearCreateBucketMessage}
 				class="h-fit rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
 			>
 				<h2 class="text-base font-semibold text-white">New bucket</h2>
 
-				{#if form?.action === 'createBucket' && form?.error}
+				{#if createBucket.fields.allIssues()?.[0]}
 					<p
 						class="mt-4 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100"
 					>
-						{form.error}
+						{createBucket.fields.allIssues()?.[0]?.message}
 					</p>
-				{:else if form?.action === 'createBucket' && form?.success}
+				{:else if createBucketMessage}
 					<p
 						class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-100"
 					>
-						Bucket saved.
+						{createBucketMessage}
 					</p>
 				{/if}
 
@@ -690,7 +693,6 @@
 					<input
 						name="name"
 						required
-						value={createBucketValues?.name ?? ''}
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						placeholder="Card, cash, Binance"
 					/>
@@ -700,7 +702,6 @@
 					Type
 					<select
 						name="kind"
-						value={createBucketValues?.kind ?? 'card'}
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					>
 						<option value="card">Card</option>
@@ -717,7 +718,6 @@
 					Group
 					<select
 						name="groupId"
-						value={String(createBucketValues?.groupId ?? '')}
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					>
 						<option value="">No group</option>
@@ -738,7 +738,6 @@
 										type="checkbox"
 										name="tagId"
 										value={tag.id}
-										checked={createBucketValues?.tagIds?.includes(tag.id) ?? false}
 										class="peer sr-only"
 									/>
 									<span
@@ -755,7 +754,6 @@
 						New tags
 						<input
 							name="newTagNames"
-							value={createBucketValues?.newTagNames?.join(', ') ?? ''}
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 							placeholder="tenerife vacation, tooth removal"
 						/>
@@ -814,9 +812,10 @@
 
 				<button
 					type="submit"
-					class="mt-5 w-full rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40"
+					disabled={!!createBucket.pending}
+					class="mt-5 w-full rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 				>
-					Add bucket
+					{createBucket.pending ? 'Saving' : 'Add bucket'}
 				</button>
 			</form>
 
@@ -828,27 +827,37 @@
 					<span class="text-sm text-zinc-400">{data.bucketGroups.length}</span>
 				</div>
 
-				{#if form?.action === 'createBucketGroup' && form?.error}
+				{#if createBucketGroup.fields.allIssues()?.[0]}
 					<p
 						class="mt-4 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100"
 					>
-						{form.error}
+						{createBucketGroup.fields.allIssues()?.[0]?.message}
 					</p>
-				{:else if form?.action === 'createBucketGroup' && form?.success}
+				{:else if createBucketGroupMessage}
 					<p
 						class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-100"
 					>
-						Group saved.
+						{createBucketGroupMessage}
 					</p>
 				{/if}
 
-				<form method="POST" action="?/createBucketGroup" class="mt-4 grid gap-4">
+				<form
+					{...createBucketGroup.enhance(async (bucketGroupForm) => {
+						clearCreateBucketGroupMessage()
+
+						if ((await bucketGroupForm.submit()) && bucketGroupForm.result?.success) {
+							bucketGroupForm.element.reset()
+							createBucketGroupMessage = 'Group saved.'
+						}
+					})}
+					oninput={clearCreateBucketGroupMessage}
+					class="mt-4 grid gap-4"
+				>
 					<label class="grid gap-2 text-sm font-medium text-zinc-200">
 						Name
 						<input
 							name="name"
 							required
-							value={createBucketGroupValues?.name ?? ''}
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 							placeholder="Bank, cards"
 						/>
@@ -858,7 +867,6 @@
 						Parent
 						<select
 							name="parentGroupId"
-							value={String(createBucketGroupValues?.parentGroupId ?? '')}
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						>
 							<option value="">Root group</option>
@@ -870,9 +878,10 @@
 
 					<button
 						type="submit"
-						class="w-full rounded-md border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+						disabled={!!createBucketGroup.pending}
+						class="w-full rounded-md border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 					>
-						Add group
+						{createBucketGroup.pending ? 'Saving' : 'Add group'}
 					</button>
 				</form>
 
@@ -913,17 +922,11 @@
 				</button>
 			</div>
 
-			{#if form?.action === 'renameBucket' && form?.success}
+			{#if bucketMessage}
 				<p
 					class="border-b border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-100"
 				>
-					Bucket renamed.
-				</p>
-			{:else if form?.action === 'deleteBucket' && form?.success}
-				<p
-					class="border-b border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-100"
-				>
-					Bucket deleted.
+					{bucketMessage}
 				</p>
 			{/if}
 

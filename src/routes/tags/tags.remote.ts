@@ -95,7 +95,7 @@ function validateDeleteTag(data: Partial<DeleteTagInput>) {
 	};
 }
 
-export const createTag = form<CreateTagInput, TagFormResult>('unchecked', (data, issue) => {
+export const createTag = form(createBucketTagSchema, (data, issue): TagFormResult => {
 	requireUser();
 
 	const validation = validateCreateTag(data);
@@ -128,7 +128,7 @@ export const createTag = form<CreateTagInput, TagFormResult>('unchecked', (data,
 	};
 });
 
-export const updateTag = form<UpdateTagInput, TagFormResult>('unchecked', (data, issue) => {
+export const updateTag = form(updateBucketTagSchema, (data, issue): TagFormResult => {
 	requireUser();
 
 	const validation = validateUpdateTag(data);
@@ -170,7 +170,7 @@ export const updateTag = form<UpdateTagInput, TagFormResult>('unchecked', (data,
 	};
 });
 
-export const deleteTag = form<DeleteTagInput, TagFormResult>('unchecked', (data) => {
+export const deleteTag = form(deleteBucketTagSchema, (data): TagFormResult => {
 	requireUser();
 
 	const validation = validateDeleteTag(data);
