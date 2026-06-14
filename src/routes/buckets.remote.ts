@@ -445,16 +445,6 @@ export const createBucket = form(createBucketFormSchema, (data, issue): BucketFo
 		invalid(validation.error);
 	}
 
-	const existing = db
-		.select({ id: buckets.id })
-		.from(buckets)
-		.where(eq(buckets.name, validation.data.name))
-		.get();
-
-	if (existing) {
-		invalid(issue.name('A bucket with this name already exists.'));
-	}
-
 	if (validation.data.groupId !== null) {
 		const bucketGroup = db
 			.select({ id: bucketGroups.id })
@@ -561,16 +551,6 @@ export const updateBucket = form(updateBucketFormSchema, (data, issue): BucketFo
 
 	if (!bucket) {
 		invalid(issue.id('Bucket was not found.'));
-	}
-
-	const existing = db
-		.select({ id: buckets.id })
-		.from(buckets)
-		.where(eq(buckets.name, validation.data.name))
-		.get();
-
-	if (existing && existing.id !== validation.data.id) {
-		invalid(issue.name('A bucket with this name already exists.'));
 	}
 
 	if (validation.data.tagIds.length > 0) {

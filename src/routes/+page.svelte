@@ -397,7 +397,7 @@
 		draggable={isGroupEditMode && !isEditing}
 		ondragstart={(event) => handleBucketDragStart(event, bucket)}
 		ondragend={handleBucketDragEnd}
-		class={`${isEditing ? 'px-4 py-4' : 'grid gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
+		class={`${isEditing ? 'px-4 py-2' : 'grid gap-4 py-2 pl-10 pr-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
 	>
 		{#if isEditing}
 			<form
@@ -432,7 +432,7 @@
 						form={updateBucketFormId}
 						type="submit"
 						disabled={!!editBucketForm.pending}
-						class="h-10 rounded-md bg-emerald-400 px-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+						class="h-8 rounded-md bg-emerald-400 px-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 					>
 						{editBucketForm.pending ? 'Saving' : 'Save'}
 					</button>
@@ -440,7 +440,7 @@
 					<button
 						type="button"
 						onclick={cancelBucketEdit}
-						class="h-10 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
+						class="h-8 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
 					>
 						Cancel
 					</button>
@@ -461,7 +461,7 @@
 							type="submit"
 							disabled={!bucket.canDelete || !!removeBucketForm.pending}
 							title={bucket.deleteBlockReason || 'Delete bucket'}
-							class="h-10 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
+							class="h-8 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
 						>
 							{removeBucketForm.pending ? 'Deleting' : 'Delete'}
 						</button>
@@ -545,7 +545,7 @@
 				<button
 					type="button"
 					onclick={() => startBucketEdit(bucket)}
-					class="h-10 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 sm:justify-self-end"
+					class="h-8 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 sm:justify-self-end"
 				>
 					Edit
 				</button>
@@ -640,6 +640,13 @@
 				</div>
 
 				<nav class="flex items-center gap-2">
+					<a
+						href="/swaps"
+						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						Swaps
+					</a>
+
 					<a
 						href="/tags"
 						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"

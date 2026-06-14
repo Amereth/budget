@@ -43,6 +43,13 @@
       "when": 1781444307068,
       "tag": "0005_nappy_blonde_phantom",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1781445327086,
+      "tag": "0006_windy_rumiko_fujikawa",
+      "breakpoints": true
     }
   ]
 }

@@ -38,12 +38,21 @@
 				<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Tags</h1>
 			</div>
 
-			<a
-				href="/"
-				class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-			>
-				Buckets
-			</a>
+			<nav class="flex items-center gap-2">
+				<a
+					href="/"
+					class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+				>
+					Buckets
+				</a>
+
+				<a
+					href="/swaps"
+					class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+				>
+					Swaps
+				</a>
+			</nav>
 		</header>
 
 		{#if editingTagId === null}

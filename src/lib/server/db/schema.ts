@@ -157,7 +157,7 @@ export const buckets = sqliteTable(
 			.notNull()
 			.default(sql`(datetime('now'))`)
 	},
-	(table) => [uniqueIndex('bucket_name_idx').on(table.name), index('bucket_group_idx').on(table.groupId)]
+	(table) => [index('bucket_name_idx').on(table.name), index('bucket_group_idx').on(table.groupId)]
 );
 
 export const bucketTags = sqliteTable(
