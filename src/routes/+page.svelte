@@ -378,6 +378,14 @@
 
 		balanceRows = balanceRows.filter((row) => row.id !== id)
 	}
+
+	function getInputValue(event: Event) {
+		return (event.currentTarget as HTMLInputElement).value
+	}
+
+	function updateBalanceRow(id: number, values: Partial<BalanceFormValue>) {
+		balanceRows = balanceRows.map((row) => (row.id === id ? { ...row, ...values } : row))
+	}
 </script>
 
 <svelte:head>
@@ -414,7 +422,7 @@
 			></form>
 			<input form={updateBucketFormId} type="hidden" name="id" value={bucket.id} />
 			{#each editingBucketTagIds as tagId}
-				<input form={updateBucketFormId} type="hidden" name="tagId" value={tagId} />
+				<input form={updateBucketFormId} type="hidden" name="tagId[]" value={tagId} />
 			{/each}
 
 			<div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
@@ -671,9 +679,12 @@
 				{...createBucket.enhance(async (bucketForm) => {
 					clearCreateBucketMessage()
 
-					if ((await bucketForm.submit()) && bucketForm.result?.success) {
-						bucketForm.element.reset()
+					const submitOk = await bucketForm.submit()
+
+					if (submitOk && bucketForm.result?.success) {
 						balanceRows = [createBalanceRow()]
+						await tick()
+						bucketForm.element.reset()
 						createBucketMessage = 'Bucket saved.'
 					}
 				})}
@@ -742,7 +753,7 @@
 						<div class="flex flex-wrap gap-2">
 							{#each data.bucketTags as tag}
 								<label class="cursor-pointer">
-									<input type="checkbox" name="tagId" value={tag.id} class="peer sr-only" />
+									<input type="checkbox" name="tagId[]" value={tag.id} class="peer sr-only" />
 									<span
 										class="block rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-300 transition peer-checked:border-emerald-400 peer-checked:bg-emerald-400 peer-checked:text-zinc-950"
 									>
@@ -781,10 +792,12 @@
 								<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
 									Balance {index + 1}
 									<input
-										name="initialBalance"
+										name="initialBalance[]"
 										type="number"
 										step="0.01"
 										value={balanceRow.initialBalance}
+										oninput={(event) =>
+											updateBalanceRow(balanceRow.id, { initialBalance: getInputValue(event) })}
 										class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 									/>
 								</label>
@@ -792,9 +805,11 @@
 								<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
 									Asset
 									<input
-										name="assetCode"
+										name="assetCode[]"
 										required
 										value={balanceRow.assetCode}
+										oninput={(event) =>
+											updateBalanceRow(balanceRow.id, { assetCode: getInputValue(event) })}
 										class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 									/>
 								</label>
