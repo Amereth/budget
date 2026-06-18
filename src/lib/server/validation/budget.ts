@@ -102,8 +102,8 @@ export const createTxSchema = type({
 	assetId: entityIdSchema,
 	'categoryId?': entityIdSchema,
 	amount: decimalAmountSchema,
-	description: 'string >= 1',
-	occurredOn: dateSchema
+	'description?': 'string >= 1',
+	'occurredOn?': dateSchema
 });
 
 export const assignTxLabelSchema = type({

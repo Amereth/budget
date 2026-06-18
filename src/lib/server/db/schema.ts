@@ -221,7 +221,7 @@ export const txCategories = sqliteTable(
 			.notNull()
 			.default(sql`(datetime('now'))`)
 	},
-	(table) => [uniqueIndex('tx_category_name_idx').on(table.name)]
+	(table) => [uniqueIndex('tx_category_name_idx').on(sql`lower(${table.name})`)]
 );
 
 export const labels = sqliteTable(
@@ -249,10 +249,8 @@ export const tx = sqliteTable(
 			.references(() => assets.id),
 		categoryId: integer('category_id').references(() => txCategories.id),
 		amount: text('amount').notNull(),
-		description: text('description').notNull(),
-		occurredOn: text('occurred_on')
-			.notNull()
-			.default(sql`(date('now'))`),
+		description: text('description'),
+		occurredOn: text('occurred_on'),
 		createdAt: text('created_at')
 			.notNull()
 			.default(sql`(datetime('now'))`)

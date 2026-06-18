@@ -600,7 +600,14 @@
 					<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Buckets</h1>
 				</div>
 
-				<nav class="flex items-center gap-2">
+				<nav class="flex flex-wrap items-center gap-2">
+					<a
+						href="/spending"
+						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						Spending
+					</a>
+
 					<a
 						href="/swaps"
 						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
