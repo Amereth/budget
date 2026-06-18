@@ -238,19 +238,16 @@
 				<section class="rounded-lg border border-zinc-800 bg-zinc-950/50 p-4">
 					<p class="text-xs font-semibold uppercase tracking-wide text-zinc-500">From</p>
 
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						Bucket
-						<select
-							name="fromBucketId"
-							required
-							value={fromBucketId}
-							onchange={handleFromBucketChange}
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-						>
-							<option value="">Choose bucket</option>
-							{@render bucketOptions()}
-						</select>
-					</label>
+					<select
+						name="fromBucketId"
+						required
+						value={fromBucketId}
+						onchange={handleFromBucketChange}
+						class="w-full mt-3 min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					>
+						<option value="">Choose bucket</option>
+						{@render bucketOptions()}
+					</select>
 
 					<input type="hidden" name="fromAssetId" value={fromBucket?.currency?.assetId ?? ''} />
 					{#if fromBucket?.currency}
@@ -284,19 +281,16 @@
 				<section class="rounded-lg border border-zinc-800 bg-zinc-950/50 p-4">
 					<p class="text-xs font-semibold uppercase tracking-wide text-zinc-500">To</p>
 
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						Bucket
-						<select
-							name="toBucketId"
-							required
-							value={toBucketId}
-							onchange={handleToBucketChange}
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-						>
-							<option value="">Choose bucket</option>
-							{@render bucketOptions(fromBucketId)}
-						</select>
-					</label>
+					<select
+						name="toBucketId"
+						required
+						value={toBucketId}
+						onchange={handleToBucketChange}
+						class="w-full mt-3 min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					>
+						<option value="">Choose bucket</option>
+						{@render bucketOptions(fromBucketId)}
+					</select>
 
 					{#if toBucket?.currency}
 						<p
