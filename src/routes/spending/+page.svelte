@@ -39,11 +39,25 @@
 	let draftReady = $state(false)
 
 	const selectedBucket = $derived(data.buckets.find((bucket) => String(bucket.id) === bucketId))
+	const selectedBucketSpendings = $derived(
+		data.spendings.filter((spending) => String(spending.bucketId) === bucketId)
+	)
 	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
 	const categoryOptions = $derived(buildCategoryOptions(data.categories, spendings))
 	const amountFormatter = $derived(
 		new Intl.NumberFormat(numberLocale, {
 			maximumFractionDigits: 8
+		})
+	)
+	const dateFormatter = $derived(
+		new Intl.DateTimeFormat(numberLocale, {
+			dateStyle: 'medium'
+		})
+	)
+	const dateTimeFormatter = $derived(
+		new Intl.DateTimeFormat(numberLocale, {
+			dateStyle: 'medium',
+			timeStyle: 'short'
 		})
 	)
 
@@ -263,6 +277,22 @@
 
 	function formatCurrencyOption(currency: BucketCurrency) {
 		return `${formatAssetLabel(currency)} · ${amountFormatter.format(currency.amount)}`
+	}
+
+	function formatAmount(amount: string) {
+		return amountFormatter.format(Number(amount))
+	}
+
+	function formatDateTime(dateTime: string) {
+		return dateTimeFormatter.format(new Date(dateTime.replace(' ', 'T')))
+	}
+
+	function formatSpendingAsset(spending: PageData['spendings'][number]) {
+		if (!spending.assetCode) {
+			return ''
+		}
+
+		return spending.assetNetwork ? `${spending.assetCode} ${spending.assetNetwork}` : spending.assetCode
 	}
 </script>
 
@@ -493,5 +523,52 @@
 				</button>
 			</div>
 		</form>
+
+		{#if selectedBucket}
+			<section class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
+				<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+					<div>
+						<h2 class="text-base font-semibold text-white">Previous spendings</h2>
+						<p class="mt-1 text-sm text-zinc-500">{selectedBucket.name}</p>
+					</div>
+					<span class="text-sm text-zinc-400">{selectedBucketSpendings.length}</span>
+				</div>
+
+				{#if selectedBucketSpendings.length === 0}
+					<p class="px-4 py-8 text-sm text-zinc-400">No spendings for this bucket yet.</p>
+				{:else}
+					<ul class="divide-y divide-zinc-800">
+						{#each selectedBucketSpendings as spending (spending.id)}
+							<li class="grid gap-3 px-4 py-4 lg:grid-cols-[9rem_minmax(0,1fr)_auto] lg:items-center">
+								<div>
+									{#if spending.occurredOn}
+										<p class="text-sm font-semibold text-white">
+											{dateFormatter.format(new Date(`${spending.occurredOn}T00:00:00`))}
+										</p>
+									{/if}
+									<p class="text-xs text-zinc-500">Created {formatDateTime(spending.createdAt)}</p>
+								</div>
+
+								<div class="min-w-0">
+									{#if spending.categoryName}
+										<p class="truncate text-sm font-medium text-zinc-100">
+											{spending.categoryName}
+										</p>
+									{/if}
+									{#if spending.description}
+										<p class="mt-1 whitespace-pre-wrap text-sm text-zinc-400">{spending.description}</p>
+									{/if}
+								</div>
+
+								<p class="text-sm font-semibold text-zinc-100 lg:text-right">
+									{formatAmount(spending.amount)}
+									{formatSpendingAsset(spending)}
+								</p>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		{/if}
 	</section>
 </main>

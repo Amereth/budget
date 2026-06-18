@@ -1,4 +1,4 @@
-import { asc } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
 import { assets, bucketGroups, bucketSwaps, buckets, tx, txCategories } from '$lib/server/db/schema';
@@ -148,6 +148,24 @@ export const load: PageServerLoad = () => {
 			})
 			.from(txCategories)
 			.orderBy(asc(txCategories.name))
+			.all(),
+		spendings: db
+			.select({
+				id: tx.id,
+				bucketId: tx.bucketId,
+				amount: tx.amount,
+				description: tx.description,
+				occurredOn: tx.occurredOn,
+				createdAt: tx.createdAt,
+				categoryName: txCategories.name,
+				assetCode: assets.code,
+				assetNetwork: assets.network
+			})
+			.from(tx)
+			.leftJoin(txCategories, eq(tx.categoryId, txCategories.id))
+			.leftJoin(assets, eq(tx.assetId, assets.id))
+			.where(eq(tx.kind, 'expense'))
+			.orderBy(desc(tx.occurredOn), desc(tx.createdAt))
 			.all()
 	};
 };
