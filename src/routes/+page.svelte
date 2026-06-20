@@ -338,7 +338,7 @@
 
 	async function signOut() {
 		await authClient.signOut()
-		await goto('/login')
+		await goto('/login', { invalidateAll: true })
 	}
 </script>
 

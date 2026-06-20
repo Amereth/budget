@@ -7,6 +7,7 @@ import { passkey } from '@better-auth/passkey';
 
 import { db } from '$lib/server/db';
 import * as schema from '$lib/server/db/schema';
+import { SESSION_INACTIVITY_TIMEOUT_SECONDS } from '$lib/session';
 import {
 	consumeInvite,
 	createInviteAuthKey,
@@ -39,6 +40,10 @@ export const auth = betterAuth({
 		schema,
 		camelCase: true
 	}),
+	session: {
+		expiresIn: SESSION_INACTIVITY_TIMEOUT_SECONDS,
+		updateAge: 0
+	},
 	emailAndPassword: {
 		enabled: false
 	},

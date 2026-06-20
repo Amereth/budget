@@ -18,7 +18,7 @@
 			return;
 		}
 
-		await goto(page.url.searchParams.get('next') || '/');
+		await goto(page.url.searchParams.get('next') || '/', { invalidateAll: true });
 	}
 </script>
 
