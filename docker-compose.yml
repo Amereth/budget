@@ -1,0 +1,11 @@
+services:
+  budget:
+    image: budget:latest
+    container_name: budget
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:5006:3000"
+    volumes:
+      - ./data:/app/data
