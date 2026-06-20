@@ -19,6 +19,9 @@
 	let activeDropTargetKey = $state<string | null>(null)
 	let editingBucketId = $state<number | null>(null)
 	let editingBucketTagIds = $state<number[]>([])
+	let activeFilterTagIds = $state<number[]>([])
+	let activeFilterOwnerId = $state<string | null>(null)
+	let tagFilterSelectValue = $state('')
 	let bucketMoveForm: HTMLFormElement | undefined
 	let pendingBucketMove = $state({
 		bucketId: '',
@@ -68,6 +71,21 @@
 	)
 	const bucketGroupOptions = $derived(buildBucketGroupOptions(data.bucketGroups, data.buckets))
 	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, data.buckets))
+	const activeFilterTags = $derived(
+		data.bucketTags.filter((tag) => activeFilterTagIds.includes(tag.id))
+	)
+	const filteredBuckets = $derived(filterBuckets(data.buckets, activeFilterTagIds, activeFilterOwnerId))
+	const filteredBucketGroupOptions = $derived(
+		buildBucketGroupOptions(data.bucketGroups, filteredBuckets)
+	)
+	const filteredBucketGroupTree = $derived(
+		buildBucketGroupTree(filteredBucketGroupOptions, filteredBuckets)
+	)
+	const visibleBucketGroupTree = $derived(
+		activeFilterTagIds.length === 0 && activeFilterOwnerId === null
+			? bucketGroupTree
+			: pruneEmptyBucketGroupTree(filteredBucketGroupTree)
+	)
 
 	onMount(() => {
 		numberLocale = window.navigator.language
@@ -197,6 +215,41 @@
 		}
 	}
 
+	function pruneEmptyBucketGroupTree(tree: BucketGroupTree): BucketGroupTree {
+		function pruneGroups(groups: BucketGroupNode[]): BucketGroupNode[] {
+			return groups
+				.map((group) => ({
+					...group,
+					children: pruneGroups(group.children)
+				}))
+				.filter((group) => group.buckets.length > 0 || group.children.length > 0)
+		}
+
+		return {
+			groups: pruneGroups(tree.groups),
+			ungroupedBuckets: tree.ungroupedBuckets
+		}
+	}
+
+	function filterBuckets(buckets: Bucket[], tagIds: number[], ownerId: string | null) {
+		if (tagIds.length === 0 && ownerId === null) {
+			return buckets
+		}
+
+		return buckets.filter((bucket) => {
+			if (ownerId !== null && bucket.ownerId !== ownerId) {
+				return false
+			}
+
+			if (tagIds.length === 0) {
+				return true
+			}
+
+			const bucketTagIds = new Set(bucket.tags.map((tag) => tag.id))
+			return tagIds.every((tagId) => bucketTagIds.has(tagId))
+		})
+	}
+
 	function getDropTargetKey(groupId: number | null) {
 		return groupId === null ? 'ungrouped' : `group-${groupId}`
 	}
@@ -261,6 +314,29 @@
 
 	function removeBucketEditTag(tagId: number) {
 		editingBucketTagIds = editingBucketTagIds.filter((activeTagId) => activeTagId !== tagId)
+	}
+
+	function addTagFilter(tagIdValue: string) {
+		const tagId = Number(tagIdValue)
+		tagFilterSelectValue = ''
+
+		if (
+			!Number.isInteger(tagId) ||
+			!data.bucketTags.some((tag) => tag.id === tagId) ||
+			activeFilterTagIds.includes(tagId)
+		) {
+			return
+		}
+
+		activeFilterTagIds = [...activeFilterTagIds, tagId]
+	}
+
+	function removeTagFilter(tagId: number) {
+		activeFilterTagIds = activeFilterTagIds.filter((activeTagId) => activeTagId !== tagId)
+	}
+
+	function toggleOwnerFilter(userId: string) {
+		activeFilterOwnerId = activeFilterOwnerId === userId ? null : userId
 	}
 
 	function handleBucketDragStart(event: DragEvent, bucket: Bucket) {
@@ -380,14 +456,28 @@
 			{/each}
 
 			<div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-				<input
-					form={updateBucketFormId}
-					name="name"
-					required
-					value={bucket.name}
-					aria-label="Bucket name"
-					class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-				/>
+				<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+					<input
+						form={updateBucketFormId}
+						name="name"
+						required
+						value={bucket.name}
+						aria-label="Bucket name"
+						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					/>
+
+					<select
+						form={updateBucketFormId}
+						name="ownerId"
+						aria-label="Bucket owner"
+						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					>
+						<option value="shared" selected={bucket.ownerId === null}>Shared</option>
+						{#each data.users as user}
+							<option value={user.id} selected={bucket.ownerId === user.id}>{user.name}</option>
+						{/each}
+					</select>
+				</div>
 
 				<div class="flex flex-wrap gap-2 lg:justify-end">
 					<button
@@ -481,7 +571,14 @@
 			</div>
 		{:else}
 			<div class="min-w-0">
-				<h3 class="min-w-0 truncate text-sm font-semibold text-white">{bucket.name}</h3>
+				<div class="flex min-w-0 flex-wrap items-center gap-2">
+					<h3 class="min-w-0 truncate text-sm font-semibold text-white">{bucket.name}</h3>
+					<span
+						class="shrink-0 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-medium text-zinc-300"
+					>
+						{bucket.owner?.name ?? 'Shared'}
+					</span>
+				</div>
 
 				{#if removeBucketForm.fields.allIssues()?.[0] || bucketMoveErrorBucketId === bucket.id}
 					<p
@@ -738,6 +835,19 @@
 					</label>
 				</div>
 
+				<label class="mt-4 grid gap-2 text-sm font-medium text-zinc-200">
+					Owner
+					<select
+						name="ownerId"
+						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					>
+						<option value="shared" selected={data.currentUserId === null}>Shared</option>
+						{#each data.users as user}
+							<option value={user.id} selected={user.id === data.currentUserId}>{user.name}</option>
+						{/each}
+					</select>
+				</label>
+
 				<div class="mt-4 grid gap-3">
 					<p class="text-sm font-medium text-zinc-200">Balance</p>
 
@@ -877,6 +987,67 @@
 				</button>
 			</div>
 
+			<section class="border-b border-zinc-800 bg-zinc-950/30 px-4 py-3">
+				<div class="grid gap-4">
+					<div class="grid gap-3 lg:grid-cols-[minmax(0,16rem)_1fr] lg:items-center">
+						<label class="grid gap-2 text-sm font-medium text-zinc-200">
+							Filter by tag
+							<select
+								bind:value={tagFilterSelectValue}
+								onchange={(event) => addTagFilter(event.currentTarget.value)}
+								disabled={data.bucketTags.length === 0}
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60"
+							>
+								<option value="">Select tag</option>
+								{#each data.bucketTags as tag}
+									<option value={tag.id} disabled={activeFilterTagIds.includes(tag.id)}>
+										{tag.name}
+									</option>
+								{/each}
+							</select>
+						</label>
+
+						{#if activeFilterTags.length > 0}
+							<div class="flex flex-wrap gap-2 lg:pt-6">
+								{#each activeFilterTags as tag}
+									<button
+										type="button"
+										onclick={() => removeTagFilter(tag.id)}
+										class="rounded-md border border-emerald-400 bg-emerald-400 px-2.5 py-1 text-sm font-medium text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+									>
+										{tag.name} <span aria-hidden="true">x</span>
+									</button>
+								{/each}
+							</div>
+						{:else}
+							<p class="text-sm text-zinc-500 lg:pt-6">No active tag filters.</p>
+						{/if}
+					</div>
+
+					<div class="grid gap-2">
+						<p class="text-sm font-medium text-zinc-200">Filter by owner</p>
+
+						{#if data.users.length > 0}
+							<div class="flex flex-wrap gap-2">
+								{#each data.users as user}
+									{@const isActiveOwnerFilter = activeFilterOwnerId === user.id}
+									<button
+										type="button"
+										onclick={() => toggleOwnerFilter(user.id)}
+										aria-pressed={isActiveOwnerFilter}
+										class={`rounded-md border px-2.5 py-1 text-sm font-medium transition focus:outline-none focus:ring-4 focus:ring-emerald-400/30 ${isActiveOwnerFilter ? 'border-emerald-400 bg-emerald-400 text-zinc-950 hover:bg-emerald-300' : 'border-zinc-700 text-zinc-100 hover:border-emerald-400 hover:text-emerald-200'}`}
+									>
+										{user.name}
+									</button>
+								{/each}
+							</div>
+						{:else}
+							<p class="text-sm text-zinc-500">No users available.</p>
+						{/if}
+					</div>
+				</div>
+			</section>
+
 			{#if bucketMessage}
 				<p
 					class="border-b border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-100"
@@ -885,15 +1056,17 @@
 				</p>
 			{/if}
 
-			{#if bucketGroupTree.groups.length === 0 && bucketGroupTree.ungroupedBuckets.length === 0}
+			{#if data.buckets.length === 0}
 				<p class="px-4 py-8 text-sm text-zinc-400">No buckets yet.</p>
+			{:else if filteredBuckets.length === 0}
+				<p class="px-4 py-8 text-sm text-zinc-400">No buckets match the selected filters.</p>
 			{:else}
 				<div>
-					{#each bucketGroupTree.groups as group (group.id)}
+					{#each visibleBucketGroupTree.groups as group (group.id)}
 						{@render bucketGroupSection(group)}
 					{/each}
 
-					{#if bucketGroupTree.ungroupedBuckets.length > 0}
+					{#if visibleBucketGroupTree.ungroupedBuckets.length > 0}
 						<details open class="group border-t border-zinc-800 first:border-t-0">
 							<summary
 								ondragover={(event) => handleBucketDragOver(event, null)}
@@ -909,7 +1082,7 @@
 									<span
 										class="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
 									>
-										{bucketGroupTree.ungroupedBuckets.length}
+										{visibleBucketGroupTree.ungroupedBuckets.length}
 									</span>
 									<span
 										class="grid h-7 w-7 place-items-center rounded-md border border-zinc-700 text-sm text-zinc-400 transition group-open:rotate-90"
@@ -920,7 +1093,7 @@
 							</summary>
 
 							<ul class="divide-y divide-zinc-800/80 border-t border-zinc-800 bg-zinc-950/20">
-								{#each bucketGroupTree.ungroupedBuckets as bucket (bucket.id)}
+								{#each visibleBucketGroupTree.ungroupedBuckets as bucket (bucket.id)}
 									{@render bucketRow(bucket)}
 								{/each}
 							</ul>

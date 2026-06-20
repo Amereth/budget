@@ -12,7 +12,8 @@ import {
 	bucketSwaps,
 	buckets,
 	tx,
-	txLabels
+	txLabels,
+	user as users
 } from '$lib/server/db/schema';
 import {
 	bucketKindSchema,
@@ -30,6 +31,7 @@ type BucketFormValues = {
 	name: string;
 	kind: BucketKind;
 	groupId: number | null;
+	ownerId: string | null;
 	tagIds: number[];
 	newTagNames: string[];
 	initialBalance: string;
@@ -40,6 +42,7 @@ type CreateBucketFormInput = {
 	name: string;
 	kind: string;
 	groupId: string | number;
+	ownerId: MaybeArray<string | number>;
 	tagId: MaybeArray<string | number>;
 	newTagNames: string;
 	initialBalance: MaybeArray<string | number>;
@@ -49,6 +52,7 @@ type CreateBucketFormInput = {
 type UpdateBucketFormInput = {
 	id: string | number;
 	name: string;
+	ownerId: MaybeArray<string | number>;
 	tagId: MaybeArray<string | number>;
 };
 
@@ -80,6 +84,7 @@ const createBucketFormSchema = type({
 	name: 'string >= 1',
 	kind: bucketKindSchema,
 	groupId: scalarFormValueSchema,
+	'ownerId?': scalarFormListSchema,
 	'tagId?': scalarFormListSchema,
 	'newTagNames?': 'string',
 	initialBalance: scalarFormListSchema,
@@ -89,6 +94,7 @@ const createBucketFormSchema = type({
 const updateBucketFormSchema = type({
 	id: scalarFormValueSchema,
 	name: 'string >= 1',
+	'ownerId?': scalarFormListSchema,
 	'tagId?': scalarFormListSchema
 });
 
@@ -112,6 +118,8 @@ function requireUser() {
 	if (!locals.user) {
 		error(401, 'Unauthorized');
 	}
+
+	return locals.user;
 }
 
 function isBucketKind(value: string): value is BucketKind {
@@ -136,6 +144,12 @@ function parseNullableEntityId(value: MaybeArray<string | number> | undefined) {
 	return rawValue === '' || rawValue === 'null' ? null : Number(rawValue);
 }
 
+function parseNullableUserId(value: MaybeArray<string | number> | undefined) {
+	const rawValue = String(getFirst(value) ?? '').trim();
+
+	return rawValue === '' || rawValue === 'null' || rawValue === 'shared' ? null : rawValue;
+}
+
 function parseNewTagNames(value: string | undefined) {
 	return uniqueValues(
 		String(value ?? '')
@@ -145,12 +159,13 @@ function parseNewTagNames(value: string | undefined) {
 	);
 }
 
-function validateBucketForm(data: Partial<CreateBucketFormInput>) {
+function validateBucketForm(data: Partial<CreateBucketFormInput>, defaultOwnerId: string) {
 	const kind = String(data.kind ?? '');
 	const values: BucketFormValues = {
 		name: String(data.name ?? '').trim(),
 		kind: isBucketKind(kind) ? kind : 'other',
 		groupId: parseNullableEntityId(data.groupId),
+		ownerId: data.ownerId === undefined ? defaultOwnerId : parseNullableUserId(data.ownerId),
 		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId))),
 		newTagNames: parseNewTagNames(data.newTagNames),
 		initialBalance: String(getFirst(data.initialBalance) || '0').trim(),
@@ -160,6 +175,7 @@ function validateBucketForm(data: Partial<CreateBucketFormInput>) {
 		name: values.name,
 		kind: values.kind,
 		groupId: values.groupId,
+		ownerId: values.ownerId,
 		tagIds: values.tagIds,
 		newTagNames: values.newTagNames
 	});
@@ -196,6 +212,7 @@ function validateUpdateBucketForm(data: Partial<UpdateBucketFormInput>) {
 	const values = {
 		id: Number(data.id),
 		name: String(data.name ?? '').trim(),
+		ownerId: parseNullableUserId(data.ownerId),
 		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId)))
 	};
 	const validation = updateBucketSchema(values);
@@ -329,6 +346,10 @@ function findBucketGroupBySiblingKey(name: string, parentGroupId: number | null)
 		.get();
 }
 
+function findUserById(id: string) {
+	return db.select({ id: users.id }).from(users).where(eq(users.id, id)).get();
+}
+
 export const createBucketGroup = form(createBucketGroupFormSchema, (data, issue): BucketFormResult => {
 	requireUser();
 
@@ -417,9 +438,9 @@ export const setBucketGroup = form(setBucketGroupFormSchema, (data, issue): Buck
 });
 
 export const createBucket = form(createBucketFormSchema, (data, issue): BucketFormResult => {
-	requireUser();
+	const currentUser = requireUser();
 
-	const validation = validateBucketForm(data);
+	const validation = validateBucketForm(data, currentUser.id);
 
 	if (!validation.success) {
 		invalid(validation.error);
@@ -435,6 +456,10 @@ export const createBucket = form(createBucketFormSchema, (data, issue): BucketFo
 		if (!bucketGroup) {
 			invalid(issue.groupId('Group was not found.'));
 		}
+	}
+
+	if (validation.data.ownerId !== null && !findUserById(validation.data.ownerId)) {
+		invalid('Owner was not found.');
 	}
 
 	const tagIds = new Set(validation.data.tagIds);
@@ -476,6 +501,7 @@ export const createBucket = form(createBucketFormSchema, (data, issue): BucketFo
 			name: validation.data.name,
 			kind: validation.data.kind,
 			groupId: validation.data.groupId,
+			ownerId: validation.data.ownerId,
 			assetId
 		})
 		.returning({ id: buckets.id })
@@ -530,6 +556,10 @@ export const updateBucket = form(updateBucketFormSchema, (data, issue): BucketFo
 		invalid(issue.id('Bucket was not found.'));
 	}
 
+	if (validation.data.ownerId !== null && !findUserById(validation.data.ownerId)) {
+		invalid('Owner was not found.');
+	}
+
 	if (validation.data.tagIds.length > 0) {
 		const existingTagIds = new Set(
 			db
@@ -547,7 +577,8 @@ export const updateBucket = form(updateBucketFormSchema, (data, issue): BucketFo
 
 	db.update(buckets)
 		.set({
-			name: validation.data.name
+			name: validation.data.name,
+			ownerId: validation.data.ownerId
 		})
 		.where(eq(buckets.id, validation.data.id))
 		.run();

@@ -153,6 +153,7 @@ export const buckets = sqliteTable(
 			.notNull()
 			.default('other'),
 		groupId: integer('group_id').references(() => bucketGroups.id, { onDelete: 'set null' }),
+		ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
 		assetId: integer('asset_id').references(() => assets.id),
 		createdAt: text('created_at')
 			.notNull()
@@ -161,6 +162,7 @@ export const buckets = sqliteTable(
 	(table) => [
 		index('bucket_name_idx').on(table.name),
 		index('bucket_group_idx').on(table.groupId),
+		index('bucket_owner_idx').on(table.ownerId),
 		index('bucket_asset_idx').on(table.assetId)
 	]
 );
@@ -345,6 +347,11 @@ export const bucketRelations = relations(buckets, ({ one, many }) => ({
 		fields: [buckets.groupId],
 		references: [bucketGroups.id]
 	}),
+	owner: one(user, {
+		fields: [buckets.ownerId],
+		references: [user.id],
+		relationName: 'ownedBuckets'
+	}),
 	asset: one(assets, {
 		fields: [buckets.assetId],
 		references: [assets.id]
@@ -452,6 +459,7 @@ export const userRelations = relations(user, ({ many }) => ({
 	sessions: many(session),
 	accounts: many(account),
 	passkeys: many(passkey),
+	ownedBuckets: many(buckets, { relationName: 'ownedBuckets' }),
 	invitesCreated: many(userInvites, { relationName: 'invitesCreated' }),
 	invitesUsed: many(userInvites, { relationName: 'invitesUsed' })
 }));

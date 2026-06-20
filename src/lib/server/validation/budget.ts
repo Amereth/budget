@@ -4,6 +4,8 @@ export const entityIdSchema = type('number.integer > 0');
 
 export const nullableEntityIdSchema = type('number.integer > 0 | null');
 
+export const nullableUserIdSchema = type('string >= 1 | null');
+
 export const dateSchema = type('string.date');
 
 export const decimalAmountSchema = type(/^(?:0|[1-9]\d*)(?:\.\d+)?$/).narrow(
@@ -26,6 +28,7 @@ export const createBucketSchema = type({
 	name: 'string >= 1',
 	kind: bucketKindSchema,
 	groupId: nullableEntityIdSchema,
+	ownerId: nullableUserIdSchema,
 	tagIds: '(number.integer > 0)[]',
 	newTagNames: '(string >= 1)[]'
 });
@@ -50,6 +53,7 @@ export const renameBucketSchema = type({
 export const updateBucketSchema = type({
 	id: entityIdSchema,
 	name: 'string >= 1',
+	ownerId: nullableUserIdSchema,
 	tagIds: '(number.integer > 0)[]'
 });
 

@@ -8,7 +8,8 @@ import {
 	bucketTags,
 	bucketSwaps,
 	buckets,
-	tx
+	tx,
+	user as users
 } from '$lib/server/db/schema';
 
 import type { PageServerLoad } from './$types';
@@ -24,6 +25,7 @@ type BucketRow = {
 	name: string;
 	kind: string;
 	groupId: number | null;
+	ownerId: string | null;
 	assetId: number | null;
 	createdAt: string;
 };
@@ -90,7 +92,17 @@ function getBucketBalance(
 	};
 }
 
-export const load: PageServerLoad = () => {
+export const load: PageServerLoad = ({ locals }) => {
+	const userRows = db
+		.select({
+			id: users.id,
+			name: users.name
+		})
+		.from(users)
+		.orderBy(asc(users.name))
+		.all();
+	const usersById = new Map(userRows.map((bucketOwner) => [bucketOwner.id, bucketOwner]));
+
 	const bucketGroupRows = db
 		.select({
 			id: bucketGroups.id,
@@ -108,6 +120,7 @@ export const load: PageServerLoad = () => {
 			name: buckets.name,
 			kind: buckets.kind,
 			groupId: buckets.groupId,
+			ownerId: buckets.ownerId,
 			assetId: buckets.assetId,
 			createdAt: buckets.createdAt
 		})
@@ -193,10 +206,13 @@ export const load: PageServerLoad = () => {
 	}
 
 	return {
+		currentUserId: locals.user?.id ?? null,
+		users: userRows,
 		bucketGroups: bucketGroupRows,
 		bucketTags: bucketTagRows,
 		buckets: bucketRows.map((bucket) => ({
 			...bucket,
+			owner: bucket.ownerId === null ? null : (usersById.get(bucket.ownerId) ?? null),
 			tags: (tagsByBucketId.get(bucket.id) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
 			canDelete: (outgoingTxCounts.get(bucket.id) ?? 0) === 0 && (swapCounts.get(bucket.id) ?? 0) === 0,
 			deleteBlockReason:
