@@ -88,4 +88,8 @@
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
-{@render children()}
+
+<div class="app-grid-bg" aria-hidden="true"></div>
+<div class="app-shell">
+	{@render children()}
+</div>
