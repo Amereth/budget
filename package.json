@@ -34,6 +34,7 @@
 		"@better-auth/passkey": "^1.6.18",
 		"arktype": "^2.2.0",
 		"better-auth": "^1.6.18",
-		"drizzle-orm": "^0.45.2"
+		"drizzle-orm": "^0.45.2",
+		"lucide-svelte": "^1.0.1"
 	}
 }

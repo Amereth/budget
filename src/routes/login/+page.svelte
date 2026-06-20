@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { authClient } from '$lib/auth-client';
+	import { Check } from 'lucide-svelte';
 
 	let error = $state('');
 	let isSigningIn = $state(false);
@@ -43,11 +44,16 @@
 
 		<button
 			type="button"
+			aria-label={isSigningIn ? 'Waiting for passkey' : 'Sign in with passkey'}
 			disabled={isSigningIn}
 			onclick={signIn}
-			class="w-full rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+			class="grid w-full place-items-center rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 		>
-			{isSigningIn ? 'Waiting for passkey' : 'Sign in with passkey'}
+			{#if isSigningIn}
+				Waiting for passkey
+			{:else}
+				<Check class="h-4 w-4" aria-hidden="true" />
+			{/if}
 		</button>
 	</section>
 </main>

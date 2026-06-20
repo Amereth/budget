@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { authClient } from '$lib/auth-client';
 	import { createSignupContext } from '$lib/signup.remote';
+	import { Check } from 'lucide-svelte';
 
 	import type { PageData } from './$types';
 
@@ -100,10 +101,15 @@
 
 		<button
 			type="submit"
+			aria-label={isCreating ? 'Waiting for passkey' : 'Create passkey'}
 			disabled={isCreating}
-			class="mt-5 w-full rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+			class="mt-5 grid w-full place-items-center rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 		>
-			{isCreating ? 'Waiting for passkey' : 'Create passkey'}
+			{#if isCreating}
+				Waiting for passkey
+			{:else}
+				<Check class="h-4 w-4" aria-hidden="true" />
+			{/if}
 		</button>
 	</form>
 </main>

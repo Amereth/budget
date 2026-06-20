@@ -359,8 +359,9 @@
 
 			<button
 				type="submit"
+				aria-label={createSwap.pending ? 'Saving swap' : 'Add swap'}
 				disabled={data.buckets.length < 2 || !!createSwap.pending}
-				class="mt-5 w-full rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+				class="mt-5 w-full rounded-md border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 			>
 				{createSwap.pending ? 'Saving' : 'Add swap'}
 			</button>

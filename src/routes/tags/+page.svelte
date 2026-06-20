@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Check, Pencil, Trash2, X } from 'lucide-svelte'
 	import { createTag, deleteTag, updateTag } from './tags.remote'
 
 	import type { PageData } from './$types'
@@ -100,8 +101,9 @@
 
 					<button
 						type="submit"
+						aria-label={createTag.pending ? 'Saving tag' : 'Add tag'}
 						disabled={!!createTag.pending}
-						class="h-10 rounded-md bg-emerald-400 px-4 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+						class="h-10 rounded-md border border-emerald-700 px-4 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 					>
 						{createTag.pending ? 'Saving' : 'Add tag'}
 					</button>
@@ -143,18 +145,24 @@
 					<div class="flex gap-2">
 						<button
 							type="submit"
+							aria-label="Save tag"
 							disabled={!!editTagForm.pending}
-							class="h-10 rounded-md bg-emerald-400 px-4 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+							class="grid h-10 min-w-10 place-items-center rounded-md bg-emerald-400 px-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 						>
-							{editTagForm.pending ? 'Saving' : 'Save'}
+							{#if editTagForm.pending}
+								Saving
+							{:else}
+								<Check class="h-4 w-4" aria-hidden="true" />
+							{/if}
 						</button>
 
 						<button
 							type="button"
+							aria-label="Cancel tag edit"
 							onclick={cancelTagEdit}
-							class="h-10 rounded-md border border-zinc-700 px-4 text-sm font-semibold text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
+							class="grid h-10 w-10 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
 						>
-							Cancel
+							<X class="h-4 w-4" aria-hidden="true" />
 						</button>
 					</div>
 				</div>
@@ -174,20 +182,26 @@
 							<div class="flex flex-wrap gap-2 sm:justify-end">
 								<button
 									type="button"
+									aria-label={`Edit ${tag.name}`}
 									onclick={() => startTagEdit(tag)}
-									class="h-9 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+									class="grid h-9 w-9 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
 								>
-									Edit
+									<Pencil class="h-4 w-4" aria-hidden="true" />
 								</button>
 
 								<form {...removeTagForm}>
 									<input {...removeTagForm.fields.id.as('hidden', tag.id)} />
 									<button
 										type="submit"
+										aria-label={`Delete ${tag.name}`}
 										disabled={!!removeTagForm.pending}
-										class="h-9 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-70"
+										class="grid h-9 min-w-9 place-items-center rounded-md border border-red-800/70 px-2.5 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-70"
 									>
-										{removeTagForm.pending ? 'Deleting' : 'Delete'}
+										{#if removeTagForm.pending}
+											Deleting
+										{:else}
+											<Trash2 class="h-4 w-4" aria-hidden="true" />
+										{/if}
 									</button>
 								</form>
 							</div>

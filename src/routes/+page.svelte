@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
+	import { Check, ChevronRight, Grip, Pencil, Trash2, X } from 'lucide-svelte'
 	import { onMount, tick } from 'svelte'
 	import {
 		createBucket,
@@ -74,7 +75,9 @@
 	const activeFilterTags = $derived(
 		data.bucketTags.filter((tag) => activeFilterTagIds.includes(tag.id))
 	)
-	const filteredBuckets = $derived(filterBuckets(data.buckets, activeFilterTagIds, activeFilterOwnerId))
+	const filteredBuckets = $derived(
+		filterBuckets(data.buckets, activeFilterTagIds, activeFilterOwnerId)
+	)
 	const filteredBucketGroupOptions = $derived(
 		buildBucketGroupOptions(data.bucketGroups, filteredBuckets)
 	)
@@ -483,18 +486,24 @@
 					<button
 						form={updateBucketFormId}
 						type="submit"
+						aria-label={`Save ${bucket.name}`}
 						disabled={!!editBucketForm.pending}
-						class="h-8 rounded-md bg-emerald-400 px-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+						class="grid h-8 min-w-8 place-items-center rounded-md border border-emerald-700 px-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-400 hover:text-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 					>
-						{editBucketForm.pending ? 'Saving' : 'Save'}
+						{#if editBucketForm.pending}
+							Saving
+						{:else}
+							<Check class="h-4 w-4" aria-hidden="true" />
+						{/if}
 					</button>
 
 					<button
 						type="button"
+						aria-label={`Cancel editing ${bucket.name}`}
 						onclick={cancelBucketEdit}
-						class="h-8 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
+						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
 					>
-						Cancel
+						<X class="h-4 w-4" aria-hidden="true" />
 					</button>
 
 					<form
@@ -511,11 +520,16 @@
 						<input type="hidden" name="id" value={bucket.id} />
 						<button
 							type="submit"
+							aria-label={`Delete ${bucket.name}`}
 							disabled={!bucket.canDelete || !!removeBucketForm.pending}
 							title={bucket.deleteBlockReason || 'Delete bucket'}
-							class="h-8 rounded-md border border-red-800/70 px-3 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
+							class="grid h-8 min-w-8 place-items-center rounded-md border border-red-800/70 px-2 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
 						>
-							{removeBucketForm.pending ? 'Deleting' : 'Delete'}
+							{#if removeBucketForm.pending}
+								Deleting
+							{:else}
+								<Trash2 class="h-4 w-4" aria-hidden="true" />
+							{/if}
 						</button>
 					</form>
 				</div>
@@ -541,7 +555,7 @@
 								<button
 									type="button"
 									onclick={() => removeBucketEditTag(tag.id)}
-									class="rounded-md border border-emerald-400 bg-emerald-400 px-2.5 py-1 text-sm font-medium text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+									class="rounded-md border border-emerald-700 px-2.5 py-1 text-sm font-medium text-emerald-200 transition hover:border-emerald-400 hover:text-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
 								>
 									{tag.name}
 								</button>
@@ -602,10 +616,11 @@
 
 				<button
 					type="button"
+					aria-label={`Edit ${bucket.name}`}
 					onclick={() => startBucketEdit(bucket)}
-					class="h-8 rounded-md border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 sm:justify-self-end"
+					class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 sm:justify-self-end"
 				>
-					Edit
+					<Pencil class="h-4 w-4" aria-hidden="true" />
 				</button>
 			</div>
 		{/if}
@@ -638,7 +653,7 @@
 				<span
 					class="grid h-7 w-7 place-items-center rounded-md border border-zinc-700 text-sm text-zinc-400 transition group-open:rotate-90"
 				>
-					&gt;
+					<ChevronRight class="h-4 w-4" aria-hidden="true" />
 				</span>
 			</div>
 		</summary>
@@ -817,7 +832,7 @@
 								<label class="cursor-pointer">
 									<input type="checkbox" name="tagId[]" value={tag.id} class="peer sr-only" />
 									<span
-										class="block rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-300 transition peer-checked:border-emerald-400 peer-checked:bg-emerald-400 peer-checked:text-zinc-950"
+										class="block rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-300 transition hover:border-emerald-500 hover:text-emerald-200 peer-checked:border-emerald-700 peer-checked:bg-transparent peer-checked:text-emerald-200 peer-checked:hover:border-emerald-400 peer-checked:hover:text-emerald-100"
 									>
 										{tag.name}
 									</span>
@@ -877,8 +892,9 @@
 
 				<button
 					type="submit"
+					aria-label={createBucket.pending ? 'Saving bucket' : 'Add bucket'}
 					disabled={!!createBucket.pending}
-					class="mt-5 w-full rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
+					class="mt-5 w-full rounded-md border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 				>
 					{createBucket.pending ? 'Saving' : 'Add bucket'}
 				</button>
@@ -943,8 +959,9 @@
 
 					<button
 						type="submit"
+						aria-label={createBucketGroup.pending ? 'Saving group' : 'Add group'}
 						disabled={!!createBucketGroup.pending}
-						class="w-full rounded-md border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
+						class="w-full rounded-md border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 					>
 						{createBucketGroup.pending ? 'Saving' : 'Add group'}
 					</button>
@@ -980,10 +997,15 @@
 			<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2">
 				<button
 					type="button"
+					aria-label={isGroupEditMode ? 'Done editing groups' : 'Edit groups'}
 					onclick={toggleGroupEditMode}
 					class={`rounded-md border px-2.5 py-1.5 text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-emerald-400/30 ${isGroupEditMode ? 'border-emerald-400 bg-emerald-400 text-zinc-950 hover:bg-emerald-300' : 'border-zinc-700 text-zinc-100 hover:border-emerald-400 hover:text-emerald-200 ml-auto'}`}
 				>
-					{isGroupEditMode ? 'Done' : 'Edit'}
+					{#if isGroupEditMode}
+						<Check class="h-4 w-4" aria-hidden="true" />
+					{:else}
+						<Grip class="h-4 w-4" aria-hidden="true" />
+					{/if}
 				</button>
 			</div>
 
@@ -1015,7 +1037,8 @@
 										onclick={() => removeTagFilter(tag.id)}
 										class="rounded-md border border-emerald-400 bg-emerald-400 px-2.5 py-1 text-sm font-medium text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
 									>
-										{tag.name} <span aria-hidden="true">x</span>
+										{tag.name}
+										<span aria-hidden="true">x</span>
 									</button>
 								{/each}
 							</div>
