@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
 	import { formatAmount as formatExactAmount } from '$lib/amount'
-	import { Check, ChevronRight, Grip, Pencil, Trash2, X } from 'lucide-svelte'
+	import { Check, ChevronRight, ChevronsDown, ChevronsUp, Grip, Pencil, Trash2, X } from 'lucide-svelte'
 	import { tick } from 'svelte'
 	import {
 		createBucket,
@@ -33,6 +33,10 @@
 	let bucketMessage = $state('')
 	let bucketMoveError = $state('')
 	let bucketMoveErrorBucketId = $state<number | null>(null)
+	let bucketDisclosureCount = $state(0)
+	let openBucketDisclosureCount = $state(0)
+
+	const bucketDisclosureElements = new Map<string, HTMLDetailsElement>()
 
 	const bucketKindLabels = {
 		card: 'Card',
@@ -97,6 +101,10 @@
 			activeFilterOwnerId === null
 			? bucketGroupTree
 			: pruneEmptyBucketGroupTree(filteredBucketGroupTree)
+	)
+	const hasOpenBucketDisclosures = $derived(openBucketDisclosureCount > 0)
+	const bucketDisclosureToggleLabel = $derived(
+		hasOpenBucketDisclosures ? 'Close all groups' : 'Open all groups'
 	)
 
 	function formatBalance(balance: {
@@ -439,6 +447,50 @@
 		activeFilterOwnerId = activeFilterOwnerId === userId ? null : userId
 	}
 
+	function updateBucketDisclosureState() {
+		bucketDisclosureCount = bucketDisclosureElements.size
+		openBucketDisclosureCount = Array.from(bucketDisclosureElements.values()).filter(
+			(details) => details.open
+		).length
+	}
+
+	function registerBucketDisclosure(node: HTMLDetailsElement, key: string) {
+		let currentKey = key
+		const handleToggle = () => updateBucketDisclosureState()
+
+		bucketDisclosureElements.set(currentKey, node)
+		node.addEventListener('toggle', handleToggle)
+		updateBucketDisclosureState()
+
+		return {
+			update(nextKey: string) {
+				if (nextKey === currentKey) {
+					return
+				}
+
+				bucketDisclosureElements.delete(currentKey)
+				currentKey = nextKey
+				bucketDisclosureElements.set(currentKey, node)
+				updateBucketDisclosureState()
+			},
+			destroy() {
+				node.removeEventListener('toggle', handleToggle)
+				bucketDisclosureElements.delete(currentKey)
+				updateBucketDisclosureState()
+			}
+		}
+	}
+
+	function toggleBucketDisclosures() {
+		const nextOpen = !hasOpenBucketDisclosures
+
+		for (const details of bucketDisclosureElements.values()) {
+			details.open = nextOpen
+		}
+
+		updateBucketDisclosureState()
+	}
+
 	function handleBucketDragStart(event: DragEvent, bucket: Bucket) {
 		if (!isGroupEditMode) {
 			return
@@ -728,7 +780,11 @@
 {/snippet}
 
 {#snippet bucketGroupSection(group: BucketGroupNode)}
-	<details open class="group border-t border-zinc-800 first:border-t-0">
+	<details
+		open
+		use:registerBucketDisclosure={getDropTargetKey(group.id)}
+		class="group border-t border-zinc-800 first:border-t-0"
+	>
 		<summary
 			ondragover={(event) => handleBucketDragOver(event, group.id)}
 			ondrop={(event) => handleBucketDrop(event, group.id)}
@@ -1101,18 +1157,35 @@
 
 		<section class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
 			<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2">
-				<button
-					type="button"
-					aria-label={isGroupEditMode ? 'Done editing groups' : 'Edit groups'}
-					onclick={toggleGroupEditMode}
-					class={`rounded-md border px-2.5 py-1.5 text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-emerald-400/30 ${isGroupEditMode ? 'border-emerald-400 bg-emerald-400 text-zinc-950 hover:bg-emerald-300' : 'border-zinc-700 text-zinc-100 hover:border-emerald-400 hover:text-emerald-200 ml-auto'}`}
-				>
-					{#if isGroupEditMode}
-						<Check class="h-4 w-4" aria-hidden="true" />
-					{:else}
-						<Grip class="h-4 w-4" aria-hidden="true" />
-					{/if}
-				</button>
+				<div class="ml-auto flex items-center gap-2">
+					<button
+						type="button"
+						aria-label={bucketDisclosureToggleLabel}
+						title={bucketDisclosureToggleLabel}
+						onclick={toggleBucketDisclosures}
+						disabled={bucketDisclosureCount === 0}
+						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
+					>
+						{#if hasOpenBucketDisclosures}
+							<ChevronsUp class="h-4 w-4" aria-hidden="true" />
+						{:else}
+							<ChevronsDown class="h-4 w-4" aria-hidden="true" />
+						{/if}
+					</button>
+
+					<button
+						type="button"
+						aria-label={isGroupEditMode ? 'Done editing groups' : 'Edit groups'}
+						onclick={toggleGroupEditMode}
+						class={`grid h-8 w-8 place-items-center rounded-md border text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-emerald-400/30 ${isGroupEditMode ? 'border-emerald-400 bg-emerald-400 text-zinc-950 hover:bg-emerald-300' : 'border-zinc-700 text-zinc-100 hover:border-emerald-400 hover:text-emerald-200'}`}
+					>
+						{#if isGroupEditMode}
+							<Check class="h-4 w-4" aria-hidden="true" />
+						{:else}
+							<Grip class="h-4 w-4" aria-hidden="true" />
+						{/if}
+					</button>
+				</div>
 			</div>
 
 			<section class="border-b border-zinc-800 bg-zinc-950/30 px-4 py-3">
@@ -1204,7 +1277,11 @@
 					{/each}
 
 					{#if visibleBucketGroupTree.ungroupedBuckets.length > 0}
-						<details open class="group border-t border-zinc-800 first:border-t-0">
+						<details
+							open
+							use:registerBucketDisclosure={getDropTargetKey(null)}
+							class="group border-t border-zinc-800 first:border-t-0"
+						>
 							<summary
 								ondragover={(event) => handleBucketDragOver(event, null)}
 								ondrop={(event) => handleBucketDrop(event, null)}
