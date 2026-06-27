@@ -1,3 +1,11 @@
 [tasks.dev]
 description = "Run the SvelteKit dev server"
 run = "bun run dev"
+
+[tasks.deploy]
+description = "Build and deploy the app to the remote Docker host"
+run = "bash scripts/deploy.sh"
+
+[tasks.invite-remote]
+description = "Create an invite in the remote Docker app and print the signup URL"
+run = "bash scripts/create-remote-invite.sh"
