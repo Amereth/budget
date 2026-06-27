@@ -832,7 +832,7 @@
 								<label class="cursor-pointer">
 									<input type="checkbox" name="tagId[]" value={tag.id} class="peer sr-only" />
 									<span
-										class="block rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-300 transition hover:border-emerald-500 hover:text-emerald-200 peer-checked:border-emerald-700 peer-checked:bg-transparent peer-checked:text-emerald-200 peer-checked:hover:border-emerald-400 peer-checked:hover:text-emerald-100"
+										class="block rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-sm font-medium text-zinc-300 transition hover:border-emerald-500 hover:text-emerald-200 peer-focus-visible:outline-none peer-focus-visible:ring-4 peer-focus-visible:ring-emerald-400/30 peer-checked:!border-emerald-400 peer-checked:!bg-emerald-400 peer-checked:!text-zinc-950 peer-checked:hover:!bg-emerald-300"
 									>
 										{tag.name}
 									</span>
