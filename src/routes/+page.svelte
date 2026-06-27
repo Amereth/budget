@@ -2,7 +2,18 @@
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
 	import { formatAmount as formatExactAmount } from '$lib/amount'
-	import { Check, ChevronRight, ChevronsDown, ChevronsUp, Grip, Pencil, Trash2, X } from 'lucide-svelte'
+	import {
+		Check,
+		ChevronRight,
+		ChevronsDown,
+		ChevronsUp,
+		Cog,
+		Grip,
+		LogOut,
+		Pencil,
+		Trash2,
+		X
+	} from 'lucide-svelte'
 	import { tick } from 'svelte'
 	import {
 		createBucket,
@@ -897,20 +908,24 @@
 						Tags
 					</a>
 
-					<a
-						href="/settings"
-						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						Settings
-					</a>
+						<a
+							href="/settings"
+							aria-label="Settings"
+							title="Settings"
+							class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+						>
+							<Cog class="h-5 w-5" aria-hidden="true" />
+						</a>
 
-					<button
-						type="button"
-						onclick={signOut}
-						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						Sign out
-					</button>
+						<button
+							type="button"
+							aria-label="Sign out"
+							title="Sign out"
+							onclick={signOut}
+							class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+						>
+							<LogOut class="h-5 w-5" aria-hidden="true" />
+						</button>
 				</nav>
 			</div>
 		</div>
