@@ -2,6 +2,13 @@ import { asc, desc, eq } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
 import { assets, bucketGroups, bucketSwaps, buckets, tx, txCategories } from '$lib/server/db/schema';
+import {
+	type BucketBalanceMap,
+	addBucketBalance,
+	formatAmount,
+	getPreferredAssetId,
+	negatedAmount
+} from '$lib/amount';
 
 import type { PageServerLoad } from './$types';
 
@@ -9,7 +16,7 @@ type BucketCurrency = {
 	assetId: number;
 	assetCode: string;
 	assetNetwork: string | null;
-	amount: number;
+	amount: string;
 };
 
 type BucketRow = {
@@ -19,37 +26,9 @@ type BucketRow = {
 	assetId: number | null;
 };
 
-function addBalance(
-	balances: Map<number, Map<number, number>>,
-	bucketId: number,
-	assetId: number,
-	amount: number
-) {
-	const bucketBalances = balances.get(bucketId) ?? new Map<number, number>();
-	bucketBalances.set(assetId, (bucketBalances.get(assetId) ?? 0) + amount);
-	balances.set(bucketId, bucketBalances);
-}
-
-function getPreferredAssetId(bucketBalances: Map<number, number> | undefined, assetId: number | null) {
-	const configuredAmount = assetId === null ? 0 : (bucketBalances?.get(assetId) ?? 0);
-	let preferredAssetId = assetId;
-	let preferredAmount = Math.abs(configuredAmount);
-
-	for (const [candidateAssetId, amount] of bucketBalances ?? []) {
-		const absoluteAmount = Math.abs(amount);
-
-		if (absoluteAmount > preferredAmount) {
-			preferredAssetId = candidateAssetId;
-			preferredAmount = absoluteAmount;
-		}
-	}
-
-	return preferredAssetId;
-}
-
 function getBucketCurrency(
 	bucket: BucketRow,
-	balances: Map<number, Map<number, number>>,
+	balances: BucketBalanceMap,
 	assetsById: Map<number, { code: string; network: string | null }>
 ): BucketCurrency | null {
 	const bucketBalances = balances.get(bucket.id);
@@ -69,7 +48,7 @@ function getBucketCurrency(
 		assetId,
 		assetCode: asset.code,
 		assetNetwork: asset.network,
-		amount: bucketBalances?.get(assetId) ?? 0
+		amount: formatAmount(bucketBalances?.get(assetId) ?? '0')
 	};
 }
 
@@ -104,7 +83,7 @@ export const load: PageServerLoad = () => {
 		.from(assets)
 		.all();
 	const assetsById = new Map(assetRows.map((asset) => [asset.id, asset]));
-	const balances = new Map<number, Map<number, number>>();
+	const balances: BucketBalanceMap = new Map();
 
 	for (const transaction of db
 		.select({
@@ -115,8 +94,12 @@ export const load: PageServerLoad = () => {
 		})
 		.from(tx)
 		.all()) {
-		const direction = transaction.kind === 'income' ? 1 : -1;
-		addBalance(balances, transaction.bucketId, transaction.assetId, Number(transaction.amount) * direction);
+		addBucketBalance(
+			balances,
+			transaction.bucketId,
+			transaction.assetId,
+			transaction.kind === 'income' ? transaction.amount : negatedAmount(transaction.amount)
+		);
 	}
 
 	for (const swap of db
@@ -130,8 +113,8 @@ export const load: PageServerLoad = () => {
 		})
 		.from(bucketSwaps)
 		.all()) {
-		addBalance(balances, swap.fromBucketId, swap.fromAssetId, -Number(swap.fromAmount));
-		addBalance(balances, swap.toBucketId, swap.toAssetId, Number(swap.toAmount));
+		addBucketBalance(balances, swap.fromBucketId, swap.fromAssetId, negatedAmount(swap.fromAmount));
+		addBucketBalance(balances, swap.toBucketId, swap.toAssetId, swap.toAmount);
 	}
 
 	return {

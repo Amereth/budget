@@ -24,6 +24,7 @@ import {
 	setBucketGroupSchema,
 	updateBucketSchema
 } from '$lib/server/validation/budget';
+import { absAmount, formatAmount, isNegativeAmount, isZeroAmount } from '$lib/amount';
 type BucketKind = typeof bucketKindSchema.infer;
 type MaybeArray<T> = T | T[];
 
@@ -516,15 +517,15 @@ export const createBucket = form(createBucketFormSchema, (data, issue): BucketFo
 			.run();
 	}
 
-	const openingBalance = Number(validation.data.openingBalance.amount);
+	const openingBalance = validation.data.openingBalance.amount;
 
-	if (openingBalance !== 0) {
+	if (!isZeroAmount(openingBalance)) {
 		db.insert(tx)
 			.values({
-				kind: openingBalance > 0 ? 'income' : 'expense',
+				kind: isNegativeAmount(openingBalance) ? 'expense' : 'income',
 				bucketId: bucket.id,
 				assetId,
-				amount: String(Math.abs(openingBalance)),
+				amount: formatAmount(absAmount(openingBalance)),
 				description: 'Opening balance',
 				occurredOn: new Date().toISOString().slice(0, 10)
 			})

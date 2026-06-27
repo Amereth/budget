@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatAmount as formatExactAmount } from '$lib/amount'
 	import { onMount } from 'svelte'
 	import { createSpendings } from './spending.remote'
 
@@ -44,11 +45,6 @@
 	)
 	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
 	const categoryOptions = $derived(buildCategoryOptions(data.categories, spendings))
-	const amountFormatter = $derived(
-		new Intl.NumberFormat(numberLocale, {
-			maximumFractionDigits: 8
-		})
-	)
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -276,11 +272,11 @@
 	}
 
 	function formatCurrencyOption(currency: BucketCurrency) {
-		return `${formatAssetLabel(currency)} · ${amountFormatter.format(currency.amount)}`
+		return `${formatAssetLabel(currency)} · ${formatExactAmount(currency.amount)}`
 	}
 
 	function formatAmount(amount: string) {
-		return amountFormatter.format(Number(amount))
+		return formatExactAmount(amount)
 	}
 
 	function formatDateTime(dateTime: string) {
@@ -444,9 +440,8 @@
 								Amount
 								<input
 									name="amount[]"
-									type="number"
-									step="any"
-									min="0"
+									type="text"
+									inputmode="decimal"
 									required
 									bind:value={spending.amount}
 									class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"

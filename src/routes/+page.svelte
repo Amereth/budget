@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
+	import { formatAmount as formatExactAmount } from '$lib/amount'
 	import { Check, ChevronRight, Grip, Pencil, Trash2, X } from 'lucide-svelte'
-	import { onMount, tick } from 'svelte'
+	import { tick } from 'svelte'
 	import {
 		createBucket,
 		createBucketGroup,
@@ -14,7 +15,6 @@
 	import type { PageData } from './$types'
 
 	let { data }: { data: PageData } = $props()
-	let numberLocale = $state('en-US')
 	let isGroupEditMode = $state(false)
 	let draggedBucketId = $state<number | null>(null)
 	let activeDropTargetKey = $state<string | null>(null)
@@ -64,11 +64,6 @@
 		ungroupedBuckets: Bucket[]
 	}
 
-	const amountFormatter = $derived(
-		new Intl.NumberFormat(numberLocale, {
-			maximumFractionDigits: 8
-		})
-	)
 	const bucketGroupOptions = $derived(buildBucketGroupOptions(data.bucketGroups, data.buckets))
 	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, data.buckets))
 	const filteredBuckets = $derived(
@@ -86,18 +81,14 @@
 			: pruneEmptyBucketGroupTree(filteredBucketGroupTree)
 	)
 
-	onMount(() => {
-		numberLocale = window.navigator.language
-	})
-
 	function formatBalance(balance: {
-		amount: number
+		amount: string
 		assetCode: string
 		assetNetwork: string | null
 	}) {
 		const network = balance.assetNetwork ? ` ${balance.assetNetwork}` : ''
 
-		return `${amountFormatter.format(balance.amount)} ${balance.assetCode}${network}`
+		return `${formatExactAmount(balance.amount)} ${balance.assetCode}${network}`
 	}
 
 	function buildBucketGroupOptions(groups: BucketGroup[], buckets: Bucket[]): BucketGroupOption[] {
@@ -846,32 +837,32 @@
 					</select>
 				</label>
 
-				<div class="mt-4 grid gap-3">
-					<p class="text-sm font-medium text-zinc-200">Balance</p>
+					<div class="mt-4 grid gap-3">
+						<p class="text-sm font-medium text-zinc-200">Balance</p>
 
-					<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
-						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-							Initial balance
-							<input
-								name="initialBalance[]"
-								type="number"
-								step="0.01"
-								value="0"
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							/>
-						</label>
+						<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+							<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+								Initial balance
+								<input
+									name="initialBalance[]"
+									type="text"
+									inputmode="decimal"
+									value="0"
+									class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+								/>
+							</label>
 
-						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-							Asset
-							<input
-								name="assetCode[]"
-								required
-								value="USD"
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							/>
-						</label>
+							<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+								Asset
+								<input
+									name="assetCode[]"
+									required
+									value="USD"
+									class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+								/>
+							</label>
+						</div>
 					</div>
-				</div>
 
 				<button
 					type="submit"

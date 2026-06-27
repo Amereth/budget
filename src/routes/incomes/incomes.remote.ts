@@ -6,6 +6,13 @@ import { eq, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { bucketSwaps, buckets, tx as transactions } from '$lib/server/db/schema';
 import { dateSchema, decimalAmountSchema } from '$lib/server/validation/budget';
+import {
+	type AssetBalanceMap,
+	addAssetBalance,
+	formatAmount,
+	getPreferredAssetId,
+	negatedAmount
+} from '$lib/amount';
 
 type BucketRecord = {
 	id: number;
@@ -14,7 +21,7 @@ type BucketRecord = {
 
 type BucketCurrency = {
 	assetId: number;
-	amount: number;
+	amount: string;
 };
 
 type CreateIncomeFormResult = {
@@ -55,33 +62,12 @@ function normalizeOptionalText(value: string) {
 	return trimmedValue === '' ? undefined : trimmedValue;
 }
 
-function addBalance(balances: Map<number, number>, assetId: number, amount: number) {
-	balances.set(assetId, (balances.get(assetId) ?? 0) + amount);
-}
-
-function getPreferredAssetId(balances: Map<number, number>, assetId: number | null) {
-	const configuredAmount = assetId === null ? 0 : (balances.get(assetId) ?? 0);
-	let preferredAssetId = assetId;
-	let preferredAmount = Math.abs(configuredAmount);
-
-	for (const [candidateAssetId, amount] of balances) {
-		const absoluteAmount = Math.abs(amount);
-
-		if (absoluteAmount > preferredAmount) {
-			preferredAssetId = candidateAssetId;
-			preferredAmount = absoluteAmount;
-		}
-	}
-
-	return preferredAssetId;
-}
-
 function getBucket(id: number) {
 	return db.select({ id: buckets.id, assetId: buckets.assetId }).from(buckets).where(eq(buckets.id, id)).get();
 }
 
 function getBucketCurrency(bucket: BucketRecord): BucketCurrency | null {
-	const balances = new Map<number, number>();
+	const balances: AssetBalanceMap = new Map();
 
 	for (const transaction of db
 		.select({
@@ -92,8 +78,11 @@ function getBucketCurrency(bucket: BucketRecord): BucketCurrency | null {
 		.from(transactions)
 		.where(eq(transactions.bucketId, bucket.id))
 		.all()) {
-		const direction = transaction.kind === 'income' ? 1 : -1;
-		addBalance(balances, transaction.assetId, Number(transaction.amount) * direction);
+		addAssetBalance(
+			balances,
+			transaction.assetId,
+			transaction.kind === 'income' ? transaction.amount : negatedAmount(transaction.amount)
+		);
 	}
 
 	for (const swap of db
@@ -109,17 +98,17 @@ function getBucketCurrency(bucket: BucketRecord): BucketCurrency | null {
 		.where(or(eq(bucketSwaps.fromBucketId, bucket.id), eq(bucketSwaps.toBucketId, bucket.id)))
 		.all()) {
 		if (swap.fromBucketId === bucket.id) {
-			addBalance(balances, swap.fromAssetId, -Number(swap.fromAmount));
+			addAssetBalance(balances, swap.fromAssetId, negatedAmount(swap.fromAmount));
 		}
 
 		if (swap.toBucketId === bucket.id) {
-			addBalance(balances, swap.toAssetId, Number(swap.toAmount));
+			addAssetBalance(balances, swap.toAssetId, swap.toAmount);
 		}
 	}
 
 	const assetId = getPreferredAssetId(balances, bucket.assetId);
 
-	return assetId ? { assetId, amount: balances.get(assetId) ?? 0 } : null;
+	return assetId ? { assetId, amount: formatAmount(balances.get(assetId) ?? '0') } : null;
 }
 
 export const createIncome = form(createIncomeFormSchema, (data, issue): CreateIncomeFormResult => {

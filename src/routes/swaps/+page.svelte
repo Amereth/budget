@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatAmount as formatExactAmount } from '$lib/amount'
 	import { onMount } from 'svelte'
 	import { createSwap } from './swaps.remote'
 
@@ -44,11 +45,6 @@
 	const fromBucket = $derived(getBucket(fromBucketId))
 	const toBucket = $derived(getBucket(toBucketId))
 	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
-	const amountFormatter = $derived(
-		new Intl.NumberFormat(numberLocale, {
-			maximumFractionDigits: 8
-		})
-	)
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -145,11 +141,11 @@
 	}
 
 	function formatCurrencyOption(currency: BucketCurrency) {
-		return `${formatAssetLabel(currency)} · ${amountFormatter.format(currency.amount)}`
+		return `${formatAssetLabel(currency)} · ${formatExactAmount(currency.amount)}`
 	}
 
 	function formatAmount(amount: string) {
-		return amountFormatter.format(Number(amount))
+		return formatExactAmount(amount)
 	}
 
 	function formatDate(date: string) {
@@ -280,13 +276,12 @@
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
 						Amount sent
-						<input
-							name="fromAmount"
-							type="number"
-							step="any"
-							min="0"
-							required
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							<input
+								name="fromAmount"
+								type="text"
+								inputmode="decimal"
+								required
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 							placeholder="100"
 						/>
 					</label>
@@ -322,13 +317,12 @@
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
 						Amount received
-						<input
-							name="toAmount"
-							type="number"
-							step="any"
-							min="0"
-							required
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							<input
+								name="toAmount"
+								type="text"
+								inputmode="decimal"
+								required
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 							placeholder="98.50"
 						/>
 					</label>

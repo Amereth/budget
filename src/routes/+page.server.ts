@@ -11,11 +11,18 @@ import {
 	tx,
 	user as users
 } from '$lib/server/db/schema';
+import {
+	type BucketBalanceMap,
+	addBucketBalance,
+	formatAmount,
+	getPreferredAssetId,
+	negatedAmount
+} from '$lib/amount';
 
 import type { PageServerLoad } from './$types';
 
 type BucketBalance = {
-	amount: number;
+	amount: string;
 	assetCode: string;
 	assetNetwork: string | null;
 };
@@ -39,37 +46,9 @@ function incrementCount(counts: Map<number, number>, bucketId: number) {
 	counts.set(bucketId, (counts.get(bucketId) ?? 0) + 1);
 }
 
-function addBalance(
-	balances: Map<number, Map<number, number>>,
-	bucketId: number,
-	assetId: number,
-	amount: number
-) {
-	const bucketBalances = balances.get(bucketId) ?? new Map<number, number>();
-	bucketBalances.set(assetId, (bucketBalances.get(assetId) ?? 0) + amount);
-	balances.set(bucketId, bucketBalances);
-}
-
-function getPreferredAssetId(bucketBalances: Map<number, number> | undefined, assetId: number | null) {
-	const configuredAmount = assetId === null ? 0 : (bucketBalances?.get(assetId) ?? 0);
-	let preferredAssetId = assetId;
-	let preferredAmount = Math.abs(configuredAmount);
-
-	for (const [candidateAssetId, amount] of bucketBalances ?? []) {
-		const absoluteAmount = Math.abs(amount);
-
-		if (absoluteAmount > preferredAmount) {
-			preferredAssetId = candidateAssetId;
-			preferredAmount = absoluteAmount;
-		}
-	}
-
-	return preferredAssetId;
-}
-
 function getBucketBalance(
 	bucket: BucketRow,
-	balances: Map<number, Map<number, number>>,
+	balances: BucketBalanceMap,
 	assetsById: Map<number, { code: string; network: string | null }>
 ): BucketBalance | null {
 	const bucketBalances = balances.get(bucket.id);
@@ -86,7 +65,7 @@ function getBucketBalance(
 	}
 
 	return {
-		amount: bucketBalances?.get(assetId) ?? 0,
+		amount: formatAmount(bucketBalances?.get(assetId) ?? '0'),
 		assetCode: asset.code,
 		assetNetwork: asset.network
 	};
@@ -167,7 +146,7 @@ export const load: PageServerLoad = ({ locals }) => {
 		.all();
 	const assetsById = new Map(assetRows.map((asset) => [asset.id, asset]));
 
-	const balances = new Map<number, Map<number, number>>();
+	const balances: BucketBalanceMap = new Map();
 	const outgoingTxCounts = new Map<number, number>();
 	const swapCounts = new Map<number, number>();
 
@@ -180,8 +159,12 @@ export const load: PageServerLoad = ({ locals }) => {
 		})
 		.from(tx)
 		.all()) {
-		const direction = transaction.kind === 'income' ? 1 : -1;
-		addBalance(balances, transaction.bucketId, transaction.assetId, Number(transaction.amount) * direction);
+		addBucketBalance(
+			balances,
+			transaction.bucketId,
+			transaction.assetId,
+			transaction.kind === 'income' ? transaction.amount : negatedAmount(transaction.amount)
+		);
 
 		if (transaction.kind === 'expense') {
 			incrementCount(outgoingTxCounts, transaction.bucketId);
@@ -199,8 +182,8 @@ export const load: PageServerLoad = ({ locals }) => {
 		})
 		.from(bucketSwaps)
 		.all()) {
-		addBalance(balances, swap.fromBucketId, swap.fromAssetId, -Number(swap.fromAmount));
-		addBalance(balances, swap.toBucketId, swap.toAssetId, Number(swap.toAmount));
+		addBucketBalance(balances, swap.fromBucketId, swap.fromAssetId, negatedAmount(swap.fromAmount));
+		addBucketBalance(balances, swap.toBucketId, swap.toAssetId, swap.toAmount);
 		incrementCount(swapCounts, swap.fromBucketId);
 		incrementCount(swapCounts, swap.toBucketId);
 	}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatAmount as formatExactAmount } from '$lib/amount'
 	import { onMount } from 'svelte'
 	import { createIncome } from './incomes.remote'
 
@@ -27,11 +28,6 @@
 		data.incomes.filter((income) => String(income.bucketId) === bucketId)
 	)
 	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
-	const amountFormatter = $derived(
-		new Intl.NumberFormat(numberLocale, {
-			maximumFractionDigits: 8
-		})
-	)
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -123,11 +119,11 @@
 	}
 
 	function formatCurrencyOption(currency: BucketCurrency) {
-		return `${formatAssetLabel(currency)} · ${amountFormatter.format(currency.amount)}`
+		return `${formatAssetLabel(currency)} · ${formatExactAmount(currency.amount)}`
 	}
 
 	function formatAmount(value: string) {
-		return amountFormatter.format(Number(value))
+		return formatExactAmount(value)
 	}
 
 	function formatDate(date: string | null) {
@@ -264,13 +260,12 @@
 
 				<label class="grid gap-2 text-sm font-medium text-zinc-200">
 					Sum
-					<input
-						name="amount"
-						type="number"
-						step="any"
-						min="0"
-						required
-						bind:value={amount}
+						<input
+							name="amount"
+							type="text"
+							inputmode="decimal"
+							required
+							bind:value={amount}
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						placeholder="1000"
 					/>
