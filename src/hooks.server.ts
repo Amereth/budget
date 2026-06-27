@@ -18,23 +18,6 @@ function getSignupRedirect(pathname: string, searchParams: URLSearchParams) {
 		return `/signup?${params.toString()}`;
 	}
 
-	if (pathname === '/login') {
-		const next = searchParams.get('next');
-
-		if (!next) {
-			return null;
-		}
-
-		const nextUrl = new URL(next, 'http://localhost');
-		const nextInvite = nextUrl.searchParams.get('invite');
-
-		if (nextUrl.pathname === '/' && nextInvite) {
-			const params = new URLSearchParams({ invite: nextInvite });
-
-			return `/signup?${params.toString()}`;
-		}
-	}
-
 	return null;
 }
 
@@ -58,8 +41,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	if (!building && !session && !isPublicPath(event.url.pathname)) {
-		const next = `${event.url.pathname}${event.url.search}`;
-		throw redirect(303, `/login?next=${encodeURIComponent(next)}`);
+		throw redirect(303, '/login');
 	}
 
 	if (session && (event.url.pathname === '/login' || event.url.pathname === '/signup')) {

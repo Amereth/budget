@@ -6,7 +6,7 @@
 
 	import type { PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data }: { data?: PageData } = $props();
 
 	let inviteToken = $state('');
 	let passkeyName = $state('Primary passkey');
@@ -14,7 +14,7 @@
 	let isCreating = $state(false);
 
 	$effect(() => {
-		if (data.invite && !inviteToken) {
+		if (data?.invite && !inviteToken) {
 			inviteToken = data.invite;
 		}
 	});

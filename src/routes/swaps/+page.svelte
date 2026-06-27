@@ -5,9 +5,12 @@
 
 	import type { PageData } from './$types'
 
-	let { data }: { data: PageData } = $props()
+	let { data }: { data?: PageData } = $props()
 	let numberLocale = $state('en-US')
 	let formMessage = $state('')
+	const buckets = $derived(Array.isArray(data?.buckets) ? data.buckets : [])
+	const bucketGroups = $derived(Array.isArray(data?.bucketGroups) ? data.bucketGroups : [])
+	const swaps = $derived(Array.isArray(data?.swaps) ? data.swaps : [])
 
 	type Bucket = PageData['buckets'][number]
 	type BucketCurrency = NonNullable<Bucket['currency']>
@@ -24,15 +27,15 @@
 	}
 
 	function getInitialFromBucketId() {
-		return String(data.buckets[0]?.id ?? '')
+		return String(buckets[0]?.id ?? '')
 	}
 
 	function getInitialToBucketId(fromBucketId: string) {
-		return String(data.buckets.find((bucket) => String(bucket.id) !== fromBucketId)?.id ?? '')
+		return String(buckets.find((bucket) => String(bucket.id) !== fromBucketId)?.id ?? '')
 	}
 
 	function getBucket(bucketId: string) {
-		return data.buckets.find((bucket) => String(bucket.id) === bucketId)
+		return buckets.find((bucket) => String(bucket.id) === bucketId)
 	}
 
 	const initialFromBucketId = getInitialFromBucketId()
@@ -44,7 +47,7 @@
 
 	const fromBucket = $derived(getBucket(fromBucketId))
 	const toBucket = $derived(getBucket(toBucketId))
-	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
+	const bucketOptionGroups = $derived(buildBucketOptionGroups(bucketGroups, buckets))
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -243,7 +246,7 @@
 				</p>
 			{/if}
 
-			{#if data.buckets.length < 2}
+			{#if buckets.length < 2}
 				<p
 					class="mt-4 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-3 text-sm text-zinc-400"
 				>
@@ -361,7 +364,7 @@
 			<button
 				type="submit"
 				aria-label={createSwap.pending ? 'Saving swap' : 'Add swap'}
-				disabled={data.buckets.length < 2 || !!createSwap.pending}
+				disabled={buckets.length < 2 || !!createSwap.pending}
 				class="mt-5 w-full rounded-md border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 			>
 				{createSwap.pending ? 'Saving' : 'Add swap'}
@@ -371,14 +374,14 @@
 		<section class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
 			<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
 				<h2 class="text-base font-semibold text-white">Previous swaps</h2>
-				<span class="text-sm text-zinc-400">{data.swaps.length}</span>
+				<span class="text-sm text-zinc-400">{swaps.length}</span>
 			</div>
 
-			{#if data.swaps.length === 0}
+			{#if swaps.length === 0}
 				<p class="px-4 py-8 text-sm text-zinc-400">No swaps yet.</p>
 			{:else}
 				<ul class="divide-y divide-zinc-800">
-					{#each data.swaps as swap}
+					{#each swaps as swap}
 						<li class="grid gap-3 px-4 py-4 lg:grid-cols-[8rem_minmax(0,1fr)_auto] lg:items-center">
 							<div>
 								<p class="text-sm font-semibold text-white">{formatDate(swap.occurredOn)}</p>

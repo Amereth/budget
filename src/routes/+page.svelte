@@ -25,7 +25,7 @@
 
 	import type { PageData } from './$types'
 
-	let { data }: { data: PageData } = $props()
+	let { data }: { data?: PageData } = $props()
 	let isGroupEditMode = $state(false)
 	let draggedBucketId = $state<number | null>(null)
 	let activeDropTargetKey = $state<string | null>(null)
@@ -111,11 +111,11 @@
 		amount: string
 	}
 
-	const buckets = $derived(Array.isArray(data.buckets) ? data.buckets : [])
-	const bucketGroups = $derived(Array.isArray(data.bucketGroups) ? data.bucketGroups : [])
-	const bucketTags = $derived(Array.isArray(data.bucketTags) ? data.bucketTags : [])
-	const users = $derived(Array.isArray(data.users) ? data.users : [])
-	const currentUserId = $derived(data.currentUserId ?? null)
+	const buckets = $derived(Array.isArray(data?.buckets) ? data.buckets : [])
+	const bucketGroups = $derived(Array.isArray(data?.bucketGroups) ? data.bucketGroups : [])
+	const bucketTags = $derived(Array.isArray(data?.bucketTags) ? data.bucketTags : [])
+	const users = $derived(Array.isArray(data?.users) ? data.users : [])
+	const currentUserId = $derived(data?.currentUserId ?? null)
 	const bucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, buckets))
 	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, buckets))
 	const activeFilterTags = $derived(Array.isArray(activeFilterTagIds) ? activeFilterTagIds : [])
@@ -1153,9 +1153,9 @@
 						name="ownerId"
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					>
-						<option value="shared" selected={data.currentUserId === null}>Shared</option>
+						<option value="shared" selected={currentUserId === null}>Shared</option>
 						{#each users as user}
-							<option value={user.id} selected={user.id === data.currentUserId}>{user.name}</option>
+							<option value={user.id} selected={user.id === currentUserId}>{user.name}</option>
 						{/each}
 					</select>
 				</label>

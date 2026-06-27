@@ -4,10 +4,11 @@
 
 	import type { PageData } from './$types'
 
-	let { data }: { data: PageData } = $props()
+	let { data }: { data?: PageData } = $props()
 	let editingTagId = $state<number | null>(null)
 	let editingTagName = $state('')
 	let formMessage = $state('')
+	const tags = $derived(Array.isArray(data?.tags) ? data.tags : [])
 
 	function clearFormMessage() {
 		formMessage = ''
@@ -177,11 +178,11 @@
 		{/if}
 
 		<section class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900">
-			{#if data.tags.length === 0}
+			{#if tags.length === 0}
 				<p class="px-4 py-8 text-sm text-zinc-400">No tags yet.</p>
 			{:else}
 				<ul class="divide-y divide-zinc-800">
-					{#each data.tags as tag}
+					{#each tags as tag}
 						{@const removeTagForm = deleteTag.for(tag.id)}
 						<li class="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
 							<p class="min-w-0 truncate text-sm font-medium text-zinc-100">{tag.name}</p>

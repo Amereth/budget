@@ -31,7 +31,7 @@
 
 	const draftStorageKey = 'budget.spending.draft'
 
-	let { data }: { data: PageData } = $props()
+	let { data }: { data?: PageData } = $props()
 	let numberLocale = $state('en-US')
 	let bucketId = $state('')
 	let nextSpendingRowId = 1
@@ -39,12 +39,16 @@
 	let formMessage = $state('')
 	let draftReady = $state(false)
 
-	const selectedBucket = $derived(data.buckets.find((bucket) => String(bucket.id) === bucketId))
+	const buckets = $derived(Array.isArray(data?.buckets) ? data.buckets : [])
+	const bucketGroups = $derived(Array.isArray(data?.bucketGroups) ? data.bucketGroups : [])
+	const spendingHistory = $derived(Array.isArray(data?.spendings) ? data.spendings : [])
+	const categories = $derived(Array.isArray(data?.categories) ? data.categories : [])
+	const selectedBucket = $derived(buckets.find((bucket) => String(bucket.id) === bucketId))
 	const selectedBucketSpendings = $derived(
-		data.spendings.filter((spending) => String(spending.bucketId) === bucketId)
+		spendingHistory.filter((spending) => String(spending.bucketId) === bucketId)
 	)
-	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
-	const categoryOptions = $derived(buildCategoryOptions(data.categories, spendings))
+	const bucketOptionGroups = $derived(buildBucketOptionGroups(bucketGroups, buckets))
+	const categoryOptions = $derived(buildCategoryOptions(categories, spendings))
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -386,7 +390,7 @@
 				</p>
 			{/if}
 
-			{#if data.buckets.length === 0}
+			{#if buckets.length === 0}
 				<p class="mt-4 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-3 text-sm text-zinc-400">
 					Add a bucket before recording spending.
 				</p>
@@ -526,7 +530,7 @@
 				<button
 					type="submit"
 					aria-label={createSpendings.pending ? 'Saving spending' : 'Add spending'}
-					disabled={data.buckets.length === 0 || !selectedBucket?.currency || !!createSpendings.pending}
+					disabled={buckets.length === 0 || !selectedBucket?.currency || !!createSpendings.pending}
 					class="ml-auto rounded-md border border-emerald-700 px-5 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 				>
 					{createSpendings.pending ? 'Saving' : 'Add spending'}

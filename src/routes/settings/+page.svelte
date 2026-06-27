@@ -6,7 +6,7 @@
 
 	import type { PageData } from './$types'
 
-	let { data }: { data: PageData } = $props()
+	let { data }: { data?: PageData } = $props()
 
 	const sortedNipponColors = [...nipponColors].sort((firstColor, secondColor) => {
 		return firstColor.hex.localeCompare(secondColor.hex) || Number(firstColor.id) - Number(secondColor.id)
@@ -25,8 +25,8 @@
 		return colorIndex === -1 ? null : colorIndex
 	}
 
-	const getInitialName = () => data.user.name
-	const getInitialColorIndexFromData = () => getInitialColorIndex(data.user.color)
+	const getInitialName = () => data?.user?.name ?? ''
+	const getInitialColorIndexFromData = () => getInitialColorIndex(data?.user?.color ?? null)
 
 	let savedName = $state(getInitialName())
 	let savedColorIndex = $state<number | null>(getInitialColorIndexFromData())

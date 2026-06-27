@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { authClient } from '$lib/auth-client';
 	import { Check } from 'lucide-svelte';
 
@@ -19,7 +18,7 @@
 			return;
 		}
 
-		await goto(page.url.searchParams.get('next') || '/', { invalidateAll: true });
+		await goto('/', { invalidateAll: true });
 	}
 </script>
 

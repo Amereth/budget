@@ -15,7 +15,7 @@
 		buckets: Bucket[]
 	}
 
-	let { data }: { data: PageData } = $props()
+	let { data }: { data?: PageData } = $props()
 	let numberLocale = $state('en-US')
 	let bucketId = $state('')
 	let amount = $state('')
@@ -23,11 +23,14 @@
 	let occurredOn = $state(today())
 	let formMessage = $state('')
 
-	const selectedBucket = $derived(data.buckets.find((bucket) => String(bucket.id) === bucketId))
+	const buckets = $derived(Array.isArray(data?.buckets) ? data.buckets : [])
+	const bucketGroups = $derived(Array.isArray(data?.bucketGroups) ? data.bucketGroups : [])
+	const incomes = $derived(Array.isArray(data?.incomes) ? data.incomes : [])
+	const selectedBucket = $derived(buckets.find((bucket) => String(bucket.id) === bucketId))
 	const selectedBucketIncomes = $derived(
-		data.incomes.filter((income) => String(income.bucketId) === bucketId)
+		incomes.filter((income) => String(income.bucketId) === bucketId)
 	)
-	const bucketOptionGroups = $derived(buildBucketOptionGroups(data.bucketGroups, data.buckets))
+	const bucketOptionGroups = $derived(buildBucketOptionGroups(bucketGroups, buckets))
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -234,7 +237,7 @@
 				</p>
 			{/if}
 
-			{#if data.buckets.length === 0}
+			{#if buckets.length === 0}
 				<p class="mt-4 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-3 text-sm text-zinc-400">
 					Add a bucket before recording income.
 				</p>
@@ -304,7 +307,7 @@
 			<button
 				type="submit"
 				aria-label={createIncome.pending ? 'Saving income' : 'Add income'}
-				disabled={data.buckets.length === 0 || !selectedBucket?.currency || !!createIncome.pending}
+				disabled={buckets.length === 0 || !selectedBucket?.currency || !!createIncome.pending}
 				class="mt-5 w-full rounded-md border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-70"
 			>
 				{createIncome.pending ? 'Saving' : 'Add income'}
