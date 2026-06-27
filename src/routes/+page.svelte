@@ -56,14 +56,12 @@
 		})
 	)
 	const decimalSeparator = $derived(
-		new Intl.NumberFormat(numberLocale)
-			.formatToParts(1.1)
-			.find((part) => part.type === 'decimal')?.value ?? '.'
+		new Intl.NumberFormat(numberLocale).formatToParts(1.1).find((part) => part.type === 'decimal')
+			?.value ?? '.'
 	)
 	const minusSign = $derived(
-		new Intl.NumberFormat(numberLocale)
-			.formatToParts(-1)
-			.find((part) => part.type === 'minusSign')?.value ?? '-'
+		new Intl.NumberFormat(numberLocale).formatToParts(-1).find((part) => part.type === 'minusSign')
+			?.value ?? '-'
 	)
 	const localizedDigits = $derived(buildLocalizedDigits(numberLocale))
 
@@ -183,7 +181,9 @@
 		const normalizedIntegerPart = integerPart.replace(/^0+(?=\d)/, '') || '0'
 		const formattedInteger = integerNumberFormatter.format(BigInt(normalizedIntegerPart))
 		const formattedSign = sign === '-' ? minusSign : ''
-		const formattedFraction = fractionPart ? `${decimalSeparator}${localizeDigits(fractionPart)}` : ''
+		const formattedFraction = fractionPart
+			? `${decimalSeparator}${localizeDigits(fractionPart)}`
+			: ''
 
 		return `${formattedSign}${formattedInteger}${formattedFraction}`
 	}
@@ -915,7 +915,9 @@
 			<div class="min-w-0">
 				<p class="truncate text-md font-semibold text-white">{group.name}</p>
 				{#if groupTotals.length > 0}
-					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs font-medium text-zinc-400">
+					<div
+						class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs font-medium text-zinc-400"
+					>
 						{#each groupTotals as total, index (total.key)}
 							<span class="inline-flex items-baseline whitespace-nowrap">
 								{formatCurrencyTotal(total)}
@@ -1159,11 +1161,9 @@
 				</label>
 
 				<div class="mt-4 grid gap-3">
-					<p class="text-sm font-medium text-zinc-200">Balance</p>
-
 					<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
 						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-							Initial balance
+							Balance
 							<input
 								name="initialBalance[]"
 								type="text"
@@ -1395,7 +1395,9 @@
 				{#if bucketCurrencyTotals.length === 0}
 					<p class="px-2.5 py-1 text-sm text-zinc-500">No balances.</p>
 				{:else}
-					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2.5 py-1 text-base font-medium text-zinc-100 tracking-wider">
+					<div
+						class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2.5 py-1 text-base font-medium text-zinc-100 tracking-wider"
+					>
 						{#each bucketCurrencyTotals as total, index (total.key)}
 							<span class="inline-flex items-baseline whitespace-nowrap">
 								{formatCurrencyTotal(total)}
@@ -1440,7 +1442,9 @@
 							>
 								<div class="min-w-0">
 									{#if ungroupedTotals.length > 0}
-										<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs font-medium text-zinc-400">
+										<div
+											class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs font-medium text-zinc-400"
+										>
 											{#each ungroupedTotals as total, index (total.key)}
 												<span class="inline-flex items-baseline whitespace-nowrap">
 													{formatCurrencyTotal(total)}
