@@ -14,7 +14,7 @@
 		Trash2,
 		X
 	} from 'lucide-svelte'
-	import { tick } from 'svelte'
+	import { onMount, tick } from 'svelte'
 	import {
 		createBucket,
 		createBucketGroup,
@@ -46,8 +46,30 @@
 	let bucketMoveErrorBucketId = $state<number | null>(null)
 	let bucketDisclosureCount = $state(0)
 	let openBucketDisclosureCount = $state(0)
+	let numberLocale = $state('en-US')
 
 	const bucketDisclosureElements = new Map<string, HTMLDetailsElement>()
+	const integerNumberFormatter = $derived(
+		new Intl.NumberFormat(numberLocale, {
+			maximumFractionDigits: 0,
+			useGrouping: true
+		})
+	)
+	const decimalSeparator = $derived(
+		new Intl.NumberFormat(numberLocale)
+			.formatToParts(1.1)
+			.find((part) => part.type === 'decimal')?.value ?? '.'
+	)
+	const minusSign = $derived(
+		new Intl.NumberFormat(numberLocale)
+			.formatToParts(-1)
+			.find((part) => part.type === 'minusSign')?.value ?? '-'
+	)
+	const localizedDigits = $derived(buildLocalizedDigits(numberLocale))
+
+	onMount(() => {
+		numberLocale = navigator.language || 'en-US'
+	})
 
 	const bucketKindLabels = {
 		card: 'Card',
@@ -107,7 +129,9 @@
 		filterBuckets(buckets, activeFilterTags, activeFilterOwnerId, activeFilterCurrencies)
 	)
 	const bucketCurrencyTotals = $derived(buildCurrencyTotals(filteredBuckets))
-	const filteredBucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, filteredBuckets))
+	const filteredBucketGroupOptions = $derived(
+		buildBucketGroupOptions(bucketGroups, filteredBuckets)
+	)
 	const filteredBucketGroupTree = $derived(
 		buildBucketGroupTree(filteredBucketGroupOptions, filteredBuckets)
 	)
@@ -130,7 +154,38 @@
 	}) {
 		const network = balance.assetNetwork ? ` ${balance.assetNetwork}` : ''
 
-		return `${formatExactAmount(balance.amount)} ${balance.assetCode}${network}`
+		return `${formatDisplayAmount(balance.amount)} ${balance.assetCode}${network}`
+	}
+
+	function formatInteger(value: number) {
+		return integerNumberFormatter.format(value)
+	}
+
+	function buildLocalizedDigits(locale: string) {
+		const digitFormatter = new Intl.NumberFormat(locale, { useGrouping: false })
+
+		return Array.from({ length: 10 }, (_, digit) => digitFormatter.format(digit))
+	}
+
+	function localizeDigits(value: string) {
+		return value.replace(/\d/g, (digit) => localizedDigits[Number(digit)] ?? digit)
+	}
+
+	function formatDisplayAmount(value: string) {
+		const exactAmount = formatExactAmount(value)
+		const amountParts = exactAmount.match(/^([+-]?)(\d+)(?:\.(\d+))?$/)
+
+		if (!amountParts) {
+			return new Intl.NumberFormat(numberLocale).format(Number(exactAmount))
+		}
+
+		const [, sign, integerPart, fractionPart] = amountParts
+		const normalizedIntegerPart = integerPart.replace(/^0+(?=\d)/, '') || '0'
+		const formattedInteger = integerNumberFormatter.format(BigInt(normalizedIntegerPart))
+		const formattedSign = sign === '-' ? minusSign : ''
+		const formattedFraction = fractionPart ? `${decimalSeparator}${localizeDigits(fractionPart)}` : ''
+
+		return `${formattedSign}${formattedInteger}${formattedFraction}`
 	}
 
 	function getCurrencyKey(assetCode: string, assetNetwork: string | null) {
@@ -202,6 +257,23 @@
 				firstTotal.assetCode.localeCompare(secondTotal.assetCode) ||
 				(firstTotal.assetNetwork ?? '').localeCompare(secondTotal.assetNetwork ?? '')
 		)
+	}
+
+	function getBucketGroupBuckets(group: BucketGroupNode): Bucket[] {
+		return [
+			...group.buckets,
+			...group.children.flatMap((childGroup) => getBucketGroupBuckets(childGroup))
+		]
+	}
+
+	function buildBucketGroupTotals(group: BucketGroupNode) {
+		return buildCurrencyTotals(getBucketGroupBuckets(group))
+	}
+
+	function formatCurrencyTotalsInline(totals: CurrencyTotal[]) {
+		return totals
+			.map((total) => `${formatDisplayAmount(total.amount)} ${total.label}`)
+			.join('\u00A0\u00A0\u00A0·\u00A0\u00A0\u00A0')
 	}
 
 	function getOwnerTagColor(color: string | null | undefined) {
@@ -636,7 +708,7 @@
 		draggable={isGroupEditMode && !isEditing}
 		ondragstart={(event) => handleBucketDragStart(event, bucket)}
 		ondragend={handleBucketDragEnd}
-		class={`${isEditing ? 'px-4 py-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 pl-10 pr-4'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
+		class={`${isEditing ? 'px-4 py-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-1 pl-10 pr-4'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
 	>
 		{#if isEditing}
 			<form
@@ -673,7 +745,7 @@
 						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					>
 						<option value="shared" selected={bucket.ownerId === null}>Shared</option>
-							{#each users as user}
+						{#each users as user}
 							<option value={user.id} selected={bucket.ownerId === user.id}>{user.name}</option>
 						{/each}
 					</select>
@@ -808,7 +880,9 @@
 					{#if !bucket.balance}
 						<span class="px-2.5 text-sm font-medium text-zinc-100">-</span>
 					{:else}
-						<span class="block max-w-[45vw] truncate px-2.5 text-sm font-medium text-zinc-100 sm:max-w-none">
+						<span
+							class="block max-w-[45vw] truncate px-2.5 text-sm font-medium text-zinc-100 sm:max-w-none"
+						>
 							{formatBalance(bucket.balance)}
 						</span>
 					{/if}
@@ -828,6 +902,7 @@
 {/snippet}
 
 {#snippet bucketGroupSection(group: BucketGroupNode)}
+	{@const groupTotals = buildBucketGroupTotals(group)}
 	<details
 		open
 		use:registerBucketDisclosure={getDropTargetKey(group.id)}
@@ -836,10 +911,15 @@
 		<summary
 			ondragover={(event) => handleBucketDragOver(event, group.id)}
 			ondrop={(event) => handleBucketDrop(event, group.id)}
-			class={`flex cursor-pointer list-none items-center justify-between gap-3 bg-zinc-800/70 px-4 py-3 transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden ${isGroupEditMode ? 'ring-inset ring-emerald-400/20' : ''} ${isActiveDropTarget(group.id) ? 'bg-emerald-950/60 ring-2 ring-emerald-400/50' : ''}`}
+			class={`flex cursor-pointer list-none items-center justify-between gap-3 bg-zinc-800/70 px-4 py-1 transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden ${isGroupEditMode ? 'ring-inset ring-emerald-400/20' : ''} ${isActiveDropTarget(group.id) ? 'bg-emerald-950/60 ring-2 ring-emerald-400/50' : ''}`}
 		>
 			<div class="min-w-0">
 				<p class="truncate text-md font-semibold text-white">{group.name}</p>
+				{#if groupTotals.length > 0}
+					<p class="mt-0.5 truncate text-xs font-medium text-zinc-400">
+						{formatCurrencyTotalsInline(groupTotals)}
+					</p>
+				{/if}
 				{#if group.path !== group.name}
 					<p class="truncate text-xs text-zinc-500">{group.path}</p>
 				{/if}
@@ -849,11 +929,6 @@
 				{#if isGroupEditMode}
 					<span class="text-xs font-medium text-emerald-200">Drop here</span>
 				{/if}
-				<span
-					class="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
-				>
-					{group.totalBucketCount}
-				</span>
 				<span
 					class="grid h-7 w-7 place-items-center rounded-md border border-zinc-700 text-sm text-zinc-400 transition group-open:rotate-90"
 				>
@@ -945,24 +1020,24 @@
 						Tags
 					</a>
 
-						<a
-							href="/settings"
-							aria-label="Settings"
-							title="Settings"
-							class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-						>
-							<Cog class="h-5 w-5" aria-hidden="true" />
-						</a>
+					<a
+						href="/settings"
+						aria-label="Settings"
+						title="Settings"
+						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						<Cog class="h-5 w-5" aria-hidden="true" />
+					</a>
 
-						<button
-							type="button"
-							aria-label="Sign out"
-							title="Sign out"
-							onclick={signOut}
-							class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-						>
-							<LogOut class="h-5 w-5" aria-hidden="true" />
-						</button>
+					<button
+						type="button"
+						aria-label="Sign out"
+						title="Sign out"
+						onclick={signOut}
+						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						<LogOut class="h-5 w-5" aria-hidden="true" />
+					</button>
 				</nav>
 			</div>
 		</div>
@@ -1077,32 +1152,32 @@
 					</select>
 				</label>
 
-					<div class="mt-4 grid gap-3">
-						<p class="text-sm font-medium text-zinc-200">Balance</p>
+				<div class="mt-4 grid gap-3">
+					<p class="text-sm font-medium text-zinc-200">Balance</p>
 
-						<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
-							<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-								Initial balance
-								<input
-									name="initialBalance[]"
-									type="text"
-									inputmode="decimal"
-									value="0"
-									class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-								/>
-							</label>
+					<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
+						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+							Initial balance
+							<input
+								name="initialBalance[]"
+								type="text"
+								inputmode="decimal"
+								value="0"
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							/>
+						</label>
 
-							<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
-								Asset
-								<input
-									name="assetCode[]"
-									required
-									value="USD"
-									class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-								/>
-							</label>
-						</div>
+						<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+							Asset
+							<input
+								name="assetCode[]"
+								required
+								value="USD"
+								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							/>
+						</label>
 					</div>
+				</div>
 
 				<button
 					type="submit"
@@ -1119,7 +1194,7 @@
 			>
 				<div class="flex items-center justify-between gap-3">
 					<h2 class="text-base font-semibold text-white">Bucket groups</h2>
-					<span class="text-sm text-zinc-400">{bucketGroups.length}</span>
+					<span class="text-sm text-zinc-400">{formatInteger(bucketGroups.length)}</span>
 				</div>
 
 				{#if createBucketGroup.fields.allIssues()?.[0]}
@@ -1198,7 +1273,7 @@
 								<span
 									class="shrink-0 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
 								>
-									{group.totalBucketCount}
+									{formatInteger(group.totalBucketCount)}
 								</span>
 							</li>
 						{/each}
@@ -1311,32 +1386,13 @@
 			</section>
 
 			<section class="border-b border-zinc-800 bg-zinc-950/20 px-4 py-3">
-				<div class="overflow-hidden rounded-md border border-zinc-800">
-					<table class="w-full table-fixed text-left text-sm">
-						<thead class="bg-zinc-900/80 text-xs font-semibold uppercase text-zinc-500">
-							<tr>
-								<th scope="col" class="px-3 py-2">Currency</th>
-								<th scope="col" class="px-3 py-2 text-right">Amount</th>
-							</tr>
-						</thead>
-						<tbody class="divide-y divide-zinc-800 bg-zinc-950/30">
-							{#if bucketCurrencyTotals.length === 0}
-								<tr>
-									<td colspan="2" class="px-3 py-3 text-sm text-zinc-500">No balances.</td>
-								</tr>
-							{:else}
-								{#each bucketCurrencyTotals as total (total.key)}
-									<tr>
-										<td class="truncate px-3 py-2 font-medium text-zinc-200">{total.label}</td>
-										<td class="truncate px-3 py-2 text-right font-medium text-zinc-100">
-											{formatExactAmount(total.amount)}
-										</td>
-									</tr>
-								{/each}
-							{/if}
-						</tbody>
-					</table>
-				</div>
+				{#if bucketCurrencyTotals.length === 0}
+					<p class="px-2.5 py-1 text-sm text-zinc-500">No balances.</p>
+				{:else}
+					<p class="truncate px-2.5 py-1 text-base font-medium text-zinc-100 tracking-wider">
+						{formatCurrencyTotalsInline(bucketCurrencyTotals)}
+					</p>
+				{/if}
 			</section>
 
 			{#if bucketMessage}
@@ -1358,6 +1414,7 @@
 					{/each}
 
 					{#if visibleBucketGroupTree.ungroupedBuckets.length > 0}
+						{@const ungroupedTotals = buildCurrencyTotals(visibleBucketGroupTree.ungroupedBuckets)}
 						<details
 							open
 							use:registerBucketDisclosure={getDropTargetKey(null)}
@@ -1366,19 +1423,20 @@
 							<summary
 								ondragover={(event) => handleBucketDragOver(event, null)}
 								ondrop={(event) => handleBucketDrop(event, null)}
-								class={`flex cursor-pointer list-none items-center justify-between gap-3 bg-zinc-800/70 px-4 py-3 transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden ${isActiveDropTarget(null) ? 'bg-emerald-950/60 ring-2 ring-inset ring-emerald-400/50' : ''}`}
+								class={`flex cursor-pointer list-none items-center justify-between gap-3 bg-zinc-800/70 px-4 py-1 transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-emerald-400/20 [&::-webkit-details-marker]:hidden ${isActiveDropTarget(null) ? 'bg-emerald-950/60 ring-2 ring-inset ring-emerald-400/50' : ''}`}
 							>
-								<p class="min-w-0 truncate text-sm font-semibold text-white">No group</p>
+								<div class="min-w-0">
+									{#if ungroupedTotals.length > 0}
+										<p class="truncate text-xs font-medium text-zinc-400">
+											{formatCurrencyTotalsInline(ungroupedTotals)}
+										</p>
+									{/if}
+								</div>
 
 								<div class="flex shrink-0 items-center gap-2">
 									{#if isGroupEditMode}
 										<span class="text-xs font-medium text-emerald-200">Drop here</span>
 									{/if}
-									<span
-										class="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-medium text-zinc-300"
-									>
-										{visibleBucketGroupTree.ungroupedBuckets.length}
-									</span>
 									<span
 										class="grid h-7 w-7 place-items-center rounded-md border border-zinc-700 text-sm text-zinc-400 transition group-open:rotate-90"
 									>
