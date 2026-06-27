@@ -17,6 +17,7 @@ export const user = sqliteTable(
 		authKey: text('auth_key').notNull(),
 		authKeyVerified: integer('auth_key_verified', { mode: 'boolean' }).notNull().default(false),
 		image: text('image'),
+		color: text('color'),
 		role: text('role', { enum: ['owner', 'member'] }).notNull().default('member'),
 		createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
 		updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull()

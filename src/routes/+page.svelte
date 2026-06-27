@@ -64,19 +64,20 @@
 		ungroupedBuckets: Bucket[]
 	}
 
-	const bucketGroupOptions = $derived(buildBucketGroupOptions(data.bucketGroups, data.buckets))
-	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, data.buckets))
-	const filteredBuckets = $derived(
-		filterBuckets(data.buckets, activeFilterTagIds, activeFilterOwnerId)
-	)
-	const filteredBucketGroupOptions = $derived(
-		buildBucketGroupOptions(data.bucketGroups, filteredBuckets)
-	)
+	const buckets = $derived(Array.isArray(data.buckets) ? data.buckets : [])
+	const bucketGroups = $derived(Array.isArray(data.bucketGroups) ? data.bucketGroups : [])
+	const bucketTags = $derived(Array.isArray(data.bucketTags) ? data.bucketTags : [])
+	const users = $derived(Array.isArray(data.users) ? data.users : [])
+	const bucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, buckets))
+	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, buckets))
+	const activeFilterTags = $derived(Array.isArray(activeFilterTagIds) ? activeFilterTagIds : [])
+	const filteredBuckets = $derived(filterBuckets(buckets, activeFilterTags, activeFilterOwnerId))
+	const filteredBucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, filteredBuckets))
 	const filteredBucketGroupTree = $derived(
 		buildBucketGroupTree(filteredBucketGroupOptions, filteredBuckets)
 	)
 	const visibleBucketGroupTree = $derived(
-		activeFilterTagIds.length === 0 && activeFilterOwnerId === null
+		activeFilterTags.length === 0 && activeFilterOwnerId === null
 			? bucketGroupTree
 			: pruneEmptyBucketGroupTree(filteredBucketGroupTree)
 	)
@@ -222,7 +223,9 @@
 	}
 
 	function filterBuckets(buckets: Bucket[], tagIds: number[], ownerId: string | null) {
-		if (tagIds.length === 0 && ownerId === null) {
+		const filterTagIds = Array.isArray(tagIds) ? tagIds : []
+
+		if (filterTagIds.length === 0 && ownerId === null) {
 			return buckets
 		}
 
@@ -231,12 +234,12 @@
 				return false
 			}
 
-			if (tagIds.length === 0) {
+			if (filterTagIds.length === 0) {
 				return true
 			}
 
 			const bucketTagIds = new Set(bucket.tags.map((tag) => tag.id))
-			return tagIds.every((tagId) => bucketTagIds.has(tagId))
+			return filterTagIds.every((tagId) => bucketTagIds.has(tagId))
 		})
 	}
 
@@ -307,9 +310,9 @@
 	}
 
 	function toggleTagFilter(tagId: number) {
-		activeFilterTagIds = activeFilterTagIds.includes(tagId)
-			? activeFilterTagIds.filter((activeTagId) => activeTagId !== tagId)
-			: [...activeFilterTagIds, tagId]
+		activeFilterTagIds = activeFilterTags.includes(tagId)
+			? activeFilterTags.filter((activeTagId) => activeTagId !== tagId)
+			: [...activeFilterTags, tagId]
 	}
 
 	function toggleOwnerFilter(userId: string) {
@@ -374,7 +377,7 @@
 			return
 		}
 
-		const bucket = data.buckets.find((candidate) => candidate.id === bucketId)
+		const bucket = buckets.find((candidate) => candidate.id === bucketId)
 
 		if (!bucket || bucket.groupId === groupId) {
 			return
@@ -406,8 +409,8 @@
 	{@const updateBucketFormId = `update-bucket-${bucket.id}`}
 	{@const editBucketForm = updateBucket.for(bucket.id)}
 	{@const removeBucketForm = deleteBucket.for(bucket.id)}
-	{@const activeEditTags = data.bucketTags.filter((tag) => isBucketEditTagActive(tag.id))}
-	{@const inactiveEditTags = data.bucketTags.filter((tag) => !isBucketEditTagActive(tag.id))}
+	{@const activeEditTags = bucketTags.filter((tag) => isBucketEditTagActive(tag.id))}
+	{@const inactiveEditTags = bucketTags.filter((tag) => !isBucketEditTagActive(tag.id))}
 
 	<li
 		draggable={isGroupEditMode && !isEditing}
@@ -450,7 +453,7 @@
 						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					>
 						<option value="shared" selected={bucket.ownerId === null}>Shared</option>
-						{#each data.users as user}
+							{#each users as user}
 							<option value={user.id} selected={bucket.ownerId === user.id}>{user.name}</option>
 						{/each}
 					</select>
@@ -715,6 +718,13 @@
 						Tags
 					</a>
 
+					<a
+						href="/settings"
+						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+					>
+						Settings
+					</a>
+
 					<button
 						type="button"
 						onclick={signOut}
@@ -799,9 +809,9 @@
 				<div class="mt-4 grid gap-3">
 					<p class="text-sm font-medium text-zinc-200">Tags</p>
 
-					{#if data.bucketTags.length > 0}
+					{#if bucketTags.length > 0}
 						<div class="flex flex-wrap gap-2">
-							{#each data.bucketTags as tag}
+							{#each bucketTags as tag}
 								<label class="cursor-pointer">
 									<input type="checkbox" name="tagId[]" value={tag.id} class="peer sr-only" />
 									<span
@@ -830,7 +840,7 @@
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					>
 						<option value="shared" selected={data.currentUserId === null}>Shared</option>
-						{#each data.users as user}
+						{#each users as user}
 							<option value={user.id} selected={user.id === data.currentUserId}>{user.name}</option>
 						{/each}
 					</select>
@@ -878,7 +888,7 @@
 			>
 				<div class="flex items-center justify-between gap-3">
 					<h2 class="text-base font-semibold text-white">Bucket groups</h2>
-					<span class="text-sm text-zinc-400">{data.bucketGroups.length}</span>
+					<span class="text-sm text-zinc-400">{bucketGroups.length}</span>
 				</div>
 
 				{#if createBucketGroup.fields.allIssues()?.[0]}
@@ -987,10 +997,10 @@
 					<div class="grid gap-2">
 						<p class="text-sm font-medium text-zinc-200">Filter by tag</p>
 
-						{#if data.bucketTags.length > 0}
+						{#if bucketTags.length > 0}
 							<div class="flex flex-wrap gap-2">
-								{#each data.bucketTags as tag}
-									{@const isActiveTagFilter = activeFilterTagIds.includes(tag.id)}
+								{#each bucketTags as tag}
+									{@const isActiveTagFilter = activeFilterTags.includes(tag.id)}
 									<button
 										type="button"
 										onclick={() => toggleTagFilter(tag.id)}
@@ -1009,9 +1019,9 @@
 					<div class="grid gap-2">
 						<p class="text-sm font-medium text-zinc-200">Filter by owner</p>
 
-						{#if data.users.length > 0}
+						{#if users.length > 0}
 							<div class="flex flex-wrap gap-2">
-								{#each data.users as user}
+							{#each users as user}
 									{@const isActiveOwnerFilter = activeFilterOwnerId === user.id}
 									<button
 										type="button"
@@ -1038,7 +1048,7 @@
 				</p>
 			{/if}
 
-			{#if data.buckets.length === 0}
+			{#if buckets.length === 0}
 				<p class="px-4 py-8 text-sm text-zinc-400">No buckets yet.</p>
 			{:else if filteredBuckets.length === 0}
 				<p class="px-4 py-8 text-sm text-zinc-400">No buckets match the selected filters.</p>

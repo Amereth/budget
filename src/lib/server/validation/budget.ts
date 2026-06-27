@@ -79,6 +79,11 @@ export const deleteBucketTagSchema = type({
 	id: entityIdSchema
 });
 
+export const updateSettingsSchema = type({
+	name: 'string >= 1',
+	color: /^#[0-9A-F]{6}$/
+});
+
 export const setBucketGroupSchema = type({
 	bucketId: entityIdSchema,
 	groupId: nullableEntityIdSchema
@@ -141,6 +146,7 @@ export type CreateBucketGroupInput = typeof createBucketGroupSchema.infer;
 export type CreateBucketTagInput = typeof createBucketTagSchema.infer;
 export type UpdateBucketTagInput = typeof updateBucketTagSchema.infer;
 export type DeleteBucketTagInput = typeof deleteBucketTagSchema.infer;
+export type UpdateSettingsInput = typeof updateSettingsSchema.infer;
 export type SetBucketGroupInput = typeof setBucketGroupSchema.infer;
 export type CreateAssetInput = typeof createAssetSchema.infer;
 export type CreateTxCategoryInput = typeof createTxCategorySchema.infer;

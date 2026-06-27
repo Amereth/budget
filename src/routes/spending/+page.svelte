@@ -345,6 +345,13 @@
 				>
 					Tags
 				</a>
+
+				<a
+					href="/settings"
+					class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+				>
+					Settings
+				</a>
 			</nav>
 		</header>
 
