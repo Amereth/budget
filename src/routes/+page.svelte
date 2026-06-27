@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
-	import { formatAmount as formatExactAmount } from '$lib/amount'
+	import { formatAmount as formatExactAmount, plusAmount } from '$lib/amount'
 	import {
 		Check,
 		ChevronRight,
@@ -87,6 +87,10 @@
 		label: string
 	}
 
+	type CurrencyTotal = CurrencyOption & {
+		amount: string
+	}
+
 	const buckets = $derived(Array.isArray(data.buckets) ? data.buckets : [])
 	const bucketGroups = $derived(Array.isArray(data.bucketGroups) ? data.bucketGroups : [])
 	const bucketTags = $derived(Array.isArray(data.bucketTags) ? data.bucketTags : [])
@@ -102,6 +106,7 @@
 	const filteredBuckets = $derived(
 		filterBuckets(buckets, activeFilterTags, activeFilterOwnerId, activeFilterCurrencies)
 	)
+	const bucketCurrencyTotals = $derived(buildCurrencyTotals(filteredBuckets))
 	const filteredBucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, filteredBuckets))
 	const filteredBucketGroupTree = $derived(
 		buildBucketGroupTree(filteredBucketGroupOptions, filteredBuckets)
@@ -164,6 +169,38 @@
 			(firstCurrency, secondCurrency) =>
 				firstCurrency.assetCode.localeCompare(secondCurrency.assetCode) ||
 				(firstCurrency.assetNetwork ?? '').localeCompare(secondCurrency.assetNetwork ?? '')
+		)
+	}
+
+	function buildCurrencyTotals(buckets: Bucket[]): CurrencyTotal[] {
+		const totalsByKey = new Map<string, CurrencyTotal>()
+
+		for (const bucket of buckets) {
+			if (!bucket.balance) {
+				continue
+			}
+
+			const key = getCurrencyKey(bucket.balance.assetCode, bucket.balance.assetNetwork)
+			const total = totalsByKey.get(key)
+
+			if (total) {
+				total.amount = formatExactAmount(plusAmount(total.amount, bucket.balance.amount))
+				continue
+			}
+
+			totalsByKey.set(key, {
+				key,
+				assetCode: bucket.balance.assetCode,
+				assetNetwork: bucket.balance.assetNetwork,
+				label: formatCurrencyLabel(bucket.balance.assetCode, bucket.balance.assetNetwork),
+				amount: formatExactAmount(bucket.balance.amount)
+			})
+		}
+
+		return [...totalsByKey.values()].sort(
+			(firstTotal, secondTotal) =>
+				firstTotal.assetCode.localeCompare(secondTotal.assetCode) ||
+				(firstTotal.assetNetwork ?? '').localeCompare(secondTotal.assetNetwork ?? '')
 		)
 	}
 
@@ -1270,6 +1307,35 @@
 							<p class="text-sm text-zinc-500">No users available.</p>
 						{/if}
 					</div>
+				</div>
+			</section>
+
+			<section class="border-b border-zinc-800 bg-zinc-950/20 px-4 py-3">
+				<div class="overflow-hidden rounded-md border border-zinc-800">
+					<table class="w-full table-fixed text-left text-sm">
+						<thead class="bg-zinc-900/80 text-xs font-semibold uppercase text-zinc-500">
+							<tr>
+								<th scope="col" class="px-3 py-2">Currency</th>
+								<th scope="col" class="px-3 py-2 text-right">Amount</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-zinc-800 bg-zinc-950/30">
+							{#if bucketCurrencyTotals.length === 0}
+								<tr>
+									<td colspan="2" class="px-3 py-3 text-sm text-zinc-500">No balances.</td>
+								</tr>
+							{:else}
+								{#each bucketCurrencyTotals as total (total.key)}
+									<tr>
+										<td class="truncate px-3 py-2 font-medium text-zinc-200">{total.label}</td>
+										<td class="truncate px-3 py-2 text-right font-medium text-zinc-100">
+											{formatExactAmount(total.amount)}
+										</td>
+									</tr>
+								{/each}
+							{/if}
+						</tbody>
+					</table>
 				</div>
 			</section>
 
