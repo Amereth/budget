@@ -22,7 +22,6 @@
 	let editingBucketTagIds = $state<number[]>([])
 	let activeFilterTagIds = $state<number[]>([])
 	let activeFilterOwnerId = $state<string | null>(null)
-	let tagFilterSelectValue = $state('')
 	let bucketMoveForm: HTMLFormElement | undefined
 	let pendingBucketMove = $state({
 		bucketId: '',
@@ -72,9 +71,6 @@
 	)
 	const bucketGroupOptions = $derived(buildBucketGroupOptions(data.bucketGroups, data.buckets))
 	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, data.buckets))
-	const activeFilterTags = $derived(
-		data.bucketTags.filter((tag) => activeFilterTagIds.includes(tag.id))
-	)
 	const filteredBuckets = $derived(
 		filterBuckets(data.buckets, activeFilterTagIds, activeFilterOwnerId)
 	)
@@ -319,23 +315,10 @@
 		editingBucketTagIds = editingBucketTagIds.filter((activeTagId) => activeTagId !== tagId)
 	}
 
-	function addTagFilter(tagIdValue: string) {
-		const tagId = Number(tagIdValue)
-		tagFilterSelectValue = ''
-
-		if (
-			!Number.isInteger(tagId) ||
-			!data.bucketTags.some((tag) => tag.id === tagId) ||
-			activeFilterTagIds.includes(tagId)
-		) {
-			return
-		}
-
-		activeFilterTagIds = [...activeFilterTagIds, tagId]
-	}
-
-	function removeTagFilter(tagId: number) {
-		activeFilterTagIds = activeFilterTagIds.filter((activeTagId) => activeTagId !== tagId)
+	function toggleTagFilter(tagId: number) {
+		activeFilterTagIds = activeFilterTagIds.includes(tagId)
+			? activeFilterTagIds.filter((activeTagId) => activeTagId !== tagId)
+			: [...activeFilterTagIds, tagId]
 	}
 
 	function toggleOwnerFilter(userId: string) {
@@ -1011,39 +994,25 @@
 
 			<section class="border-b border-zinc-800 bg-zinc-950/30 px-4 py-3">
 				<div class="grid gap-4">
-					<div class="grid gap-3 lg:grid-cols-[minmax(0,16rem)_1fr] lg:items-center">
-						<label class="grid gap-2 text-sm font-medium text-zinc-200">
-							Filter by tag
-							<select
-								bind:value={tagFilterSelectValue}
-								onchange={(event) => addTagFilter(event.currentTarget.value)}
-								disabled={data.bucketTags.length === 0}
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60"
-							>
-								<option value="">Select tag</option>
-								{#each data.bucketTags as tag}
-									<option value={tag.id} disabled={activeFilterTagIds.includes(tag.id)}>
-										{tag.name}
-									</option>
-								{/each}
-							</select>
-						</label>
+					<div class="grid gap-2">
+						<p class="text-sm font-medium text-zinc-200">Filter by tag</p>
 
-						{#if activeFilterTags.length > 0}
-							<div class="flex flex-wrap gap-2 lg:pt-6">
-								{#each activeFilterTags as tag}
+						{#if data.bucketTags.length > 0}
+							<div class="flex flex-wrap gap-2">
+								{#each data.bucketTags as tag}
+									{@const isActiveTagFilter = activeFilterTagIds.includes(tag.id)}
 									<button
 										type="button"
-										onclick={() => removeTagFilter(tag.id)}
-										class="rounded-md border border-emerald-400 bg-emerald-400 px-2.5 py-1 text-sm font-medium text-zinc-950 transition hover:bg-emerald-300 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+										onclick={() => toggleTagFilter(tag.id)}
+										aria-pressed={isActiveTagFilter}
+										class={`rounded-md border px-2.5 py-1 text-sm font-medium transition focus:outline-none focus:ring-4 focus:ring-emerald-400/30 ${isActiveTagFilter ? 'border-emerald-400 bg-emerald-400 text-zinc-950 hover:bg-emerald-300' : 'border-zinc-700 text-zinc-100 hover:border-emerald-400 hover:text-emerald-200'}`}
 									>
 										{tag.name}
-										<span aria-hidden="true">x</span>
 									</button>
 								{/each}
 							</div>
 						{:else}
-							<p class="text-sm text-zinc-500 lg:pt-6">No active tag filters.</p>
+							<p class="text-sm text-zinc-500">No tags available.</p>
 						{/if}
 					</div>
 
