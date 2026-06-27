@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation'
 	import { authClient } from '$lib/auth-client'
-	import { formatAmount as formatExactAmount, plusAmount } from '$lib/amount'
+	import { compareAbsAmount, formatAmount as formatExactAmount, plusAmount } from '$lib/amount'
 	import {
 		Check,
 		ChevronRight,
@@ -254,6 +254,7 @@
 
 		return [...totalsByKey.values()].sort(
 			(firstTotal, secondTotal) =>
+				compareAbsAmount(secondTotal.amount, firstTotal.amount) ||
 				firstTotal.assetCode.localeCompare(secondTotal.assetCode) ||
 				(firstTotal.assetNetwork ?? '').localeCompare(secondTotal.assetNetwork ?? '')
 		)
@@ -270,10 +271,8 @@
 		return buildCurrencyTotals(getBucketGroupBuckets(group))
 	}
 
-	function formatCurrencyTotalsInline(totals: CurrencyTotal[]) {
-		return totals
-			.map((total) => `${formatDisplayAmount(total.amount)} ${total.label}`)
-			.join('\u00A0\u00A0\u00A0·\u00A0\u00A0\u00A0')
+	function formatCurrencyTotal(total: CurrencyTotal) {
+		return `${formatDisplayAmount(total.amount)} ${total.label}`
 	}
 
 	function getOwnerTagColor(color: string | null | undefined) {
@@ -916,9 +915,16 @@
 			<div class="min-w-0">
 				<p class="truncate text-md font-semibold text-white">{group.name}</p>
 				{#if groupTotals.length > 0}
-					<p class="mt-0.5 truncate text-xs font-medium text-zinc-400">
-						{formatCurrencyTotalsInline(groupTotals)}
-					</p>
+					<div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs font-medium text-zinc-400">
+						{#each groupTotals as total, index (total.key)}
+							<span class="inline-flex items-baseline whitespace-nowrap">
+								{formatCurrencyTotal(total)}
+								{#if index < groupTotals.length - 1}
+									<span class="ml-3 text-zinc-500">·</span>
+								{/if}
+							</span>
+						{/each}
+					</div>
 				{/if}
 				{#if group.path !== group.name}
 					<p class="truncate text-xs text-zinc-500">{group.path}</p>
@@ -1389,9 +1395,16 @@
 				{#if bucketCurrencyTotals.length === 0}
 					<p class="px-2.5 py-1 text-sm text-zinc-500">No balances.</p>
 				{:else}
-					<p class="truncate px-2.5 py-1 text-base font-medium text-zinc-100 tracking-wider">
-						{formatCurrencyTotalsInline(bucketCurrencyTotals)}
-					</p>
+					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2.5 py-1 text-base font-medium text-zinc-100 tracking-wider">
+						{#each bucketCurrencyTotals as total, index (total.key)}
+							<span class="inline-flex items-baseline whitespace-nowrap">
+								{formatCurrencyTotal(total)}
+								{#if index < bucketCurrencyTotals.length - 1}
+									<span class="ml-3 text-zinc-500">·</span>
+								{/if}
+							</span>
+						{/each}
+					</div>
 				{/if}
 			</section>
 
@@ -1427,9 +1440,16 @@
 							>
 								<div class="min-w-0">
 									{#if ungroupedTotals.length > 0}
-										<p class="truncate text-xs font-medium text-zinc-400">
-											{formatCurrencyTotalsInline(ungroupedTotals)}
-										</p>
+										<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs font-medium text-zinc-400">
+											{#each ungroupedTotals as total, index (total.key)}
+												<span class="inline-flex items-baseline whitespace-nowrap">
+													{formatCurrencyTotal(total)}
+													{#if index < ungroupedTotals.length - 1}
+														<span class="ml-3 text-zinc-500">·</span>
+													{/if}
+												</span>
+											{/each}
+										</div>
 									{/if}
 								</div>
 
