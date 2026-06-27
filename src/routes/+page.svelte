@@ -1,15 +1,12 @@
 <script lang="ts">
-	import { goto } from '$app/navigation'
-	import { authClient } from '$lib/auth-client'
+	import AppNavigation from '$lib/AppNavigation.svelte'
 	import { compareAbsAmount, formatAmount as formatExactAmount, plusAmount } from '$lib/amount'
 	import {
 		Check,
 		ChevronRight,
 		ChevronsDown,
 		ChevronsUp,
-		Cog,
 		Grip,
-		LogOut,
 		Pencil,
 		Trash2,
 		X
@@ -683,10 +680,6 @@
 		bucketMoveForm?.requestSubmit()
 	}
 
-	async function signOut() {
-		await authClient.signOut()
-		await goto('/login', { invalidateAll: true })
-	}
 </script>
 
 <svelte:head>
@@ -999,54 +992,7 @@
 					<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Buckets</h1>
 				</div>
 
-				<nav class="flex flex-wrap items-center gap-2">
-					<a
-						href="/spending"
-						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						Spending
-					</a>
-
-					<a
-						href="/incomes"
-						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						Incomes
-					</a>
-
-					<a
-						href="/swaps"
-						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						Swaps
-					</a>
-
-					<a
-						href="/tags"
-						class="rounded-md border border-zinc-700 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						Tags
-					</a>
-
-					<a
-						href="/settings"
-						aria-label="Settings"
-						title="Settings"
-						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						<Cog class="h-5 w-5" aria-hidden="true" />
-					</a>
-
-					<button
-						type="button"
-						aria-label="Sign out"
-						title="Sign out"
-						onclick={signOut}
-						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-					>
-						<LogOut class="h-5 w-5" aria-hidden="true" />
-					</button>
-				</nav>
+				<AppNavigation />
 			</div>
 		</div>
 
