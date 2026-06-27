@@ -1,7 +1,7 @@
 import { asc, desc } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
-import { assets, bucketGroups, bucketSwaps, buckets, tx } from '$lib/server/db/schema';
+import { assets, bucketGroups, bucketSwaps, buckets, tx, user as users } from '$lib/server/db/schema';
 import {
 	type BucketBalanceMap,
 	addBucketBalance,
@@ -23,6 +23,7 @@ type BucketRow = {
 	id: number;
 	name: string | null;
 	groupId: number | null;
+	ownerId: string | null;
 	assetId: number | null;
 };
 
@@ -72,11 +73,21 @@ export const load: PageServerLoad = () => {
 			id: buckets.id,
 			name: buckets.name,
 			groupId: buckets.groupId,
+			ownerId: buckets.ownerId,
 			assetId: buckets.assetId
 		})
 		.from(buckets)
 		.orderBy(asc(buckets.name))
 		.all();
+	const userRows = db
+		.select({
+			id: users.id,
+			name: users.name
+		})
+		.from(users)
+		.orderBy(asc(users.name))
+		.all();
+	const usersById = new Map(userRows.map((user) => [user.id, user]));
 
 	const assetRows = db
 		.select({
@@ -135,6 +146,7 @@ export const load: PageServerLoad = () => {
 		bucketGroups: bucketGroupRows,
 		buckets: bucketRows.map((bucket) => ({
 			...bucket,
+			owner: bucket.ownerId === null ? null : (usersById.get(bucket.ownerId) ?? null),
 			currency: getBucketCurrency(bucket, balances, assetsById)
 		})),
 		swaps: swapRows.map((swap) => {

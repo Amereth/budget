@@ -126,6 +126,22 @@
 		return `${formatAssetLabel(currency)} · ${formatExactAmount(currency.amount)}`
 	}
 
+	function formatBucketOption(bucket: Bucket) {
+		const parts = []
+
+		if (bucket.owner) {
+			parts.push(bucket.owner.name)
+		}
+
+		parts.push(bucket.name ?? '')
+
+		if (bucket.currency) {
+			parts.push(`${formatExactAmount(bucket.currency.amount)} ${formatAssetLabel(bucket.currency)}`)
+		}
+
+		return parts.filter(Boolean).join(' | ')
+	}
+
 	function formatAmount(value: string) {
 		return formatExactAmount(value)
 	}
@@ -152,7 +168,7 @@
 		<optgroup label={group.label}>
 			{#each group.buckets as bucket}
 				<option value={String(bucket.id)}>
-					{bucket.name}
+					{formatBucketOption(bucket)}
 				</option>
 			{/each}
 		</optgroup>
