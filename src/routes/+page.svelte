@@ -413,7 +413,7 @@
 		draggable={isGroupEditMode && !isEditing}
 		ondragstart={(event) => handleBucketDragStart(event, bucket)}
 		ondragend={handleBucketDragEnd}
-		class={`${isEditing ? 'px-4 py-2' : 'grid gap-4 py-2 pl-10 pr-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
+		class={`${isEditing ? 'px-4 py-2' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 pl-10 pr-4'} ${isGroupEditMode && !isEditing ? 'cursor-grab select-none border-l-2 border-l-emerald-400/60 active:cursor-grabbing' : ''} ${draggedBucketId === bucket.id ? 'opacity-50' : ''}`}
 	>
 		{#if isEditing}
 			<form
@@ -577,12 +577,12 @@
 				{/if}
 			</div>
 
-			<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:min-w-80">
-				<div class="grid place-content-center gap-2 sm:justify-end">
+			<div class="flex min-w-0 items-center justify-end gap-2">
+				<div class="min-w-0 text-right">
 					{#if !bucket.balance}
 						<span class="px-2.5 text-sm font-medium text-zinc-100">-</span>
 					{:else}
-						<span class="px-2.5 text-sm font-medium text-zinc-100">
+						<span class="block max-w-[45vw] truncate px-2.5 text-sm font-medium text-zinc-100 sm:max-w-none">
 							{formatBalance(bucket.balance)}
 						</span>
 					{/if}
@@ -592,7 +592,7 @@
 					type="button"
 					aria-label={bucketName ? `Edit ${bucketName}` : 'Edit bucket'}
 					onclick={() => startBucketEdit(bucket)}
-					class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 sm:justify-self-end"
+					class="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
 				>
 					<Pencil class="h-4 w-4" aria-hidden="true" />
 				</button>
