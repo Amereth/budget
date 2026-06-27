@@ -21,6 +21,7 @@
 	let editingBucketId = $state<number | null>(null)
 	let editingBucketTagIds = $state<number[]>([])
 	let activeFilterTagIds = $state<number[]>([])
+	let activeFilterCurrencyKeys = $state<string[]>([])
 	let activeFilterOwnerId = $state<string | null>(null)
 	let bucketMoveForm: HTMLFormElement | undefined
 	let pendingBucketMove = $state({
@@ -64,20 +65,36 @@
 		ungroupedBuckets: Bucket[]
 	}
 
+	type CurrencyOption = {
+		key: string
+		assetCode: string
+		assetNetwork: string | null
+		label: string
+	}
+
 	const buckets = $derived(Array.isArray(data.buckets) ? data.buckets : [])
 	const bucketGroups = $derived(Array.isArray(data.bucketGroups) ? data.bucketGroups : [])
 	const bucketTags = $derived(Array.isArray(data.bucketTags) ? data.bucketTags : [])
 	const users = $derived(Array.isArray(data.users) ? data.users : [])
+	const currentUserId = $derived(data.currentUserId ?? null)
 	const bucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, buckets))
 	const bucketGroupTree = $derived(buildBucketGroupTree(bucketGroupOptions, buckets))
 	const activeFilterTags = $derived(Array.isArray(activeFilterTagIds) ? activeFilterTagIds : [])
-	const filteredBuckets = $derived(filterBuckets(buckets, activeFilterTags, activeFilterOwnerId))
+	const activeFilterCurrencies = $derived(
+		Array.isArray(activeFilterCurrencyKeys) ? activeFilterCurrencyKeys : []
+	)
+	const bucketCurrencyOptions = $derived(buildCurrencyOptions(buckets))
+	const filteredBuckets = $derived(
+		filterBuckets(buckets, activeFilterTags, activeFilterOwnerId, activeFilterCurrencies)
+	)
 	const filteredBucketGroupOptions = $derived(buildBucketGroupOptions(bucketGroups, filteredBuckets))
 	const filteredBucketGroupTree = $derived(
 		buildBucketGroupTree(filteredBucketGroupOptions, filteredBuckets)
 	)
 	const visibleBucketGroupTree = $derived(
-		activeFilterTags.length === 0 && activeFilterOwnerId === null
+		activeFilterTags.length === 0 &&
+			activeFilterCurrencies.length === 0 &&
+			activeFilterOwnerId === null
 			? bucketGroupTree
 			: pruneEmptyBucketGroupTree(filteredBucketGroupTree)
 	)
@@ -90,6 +107,89 @@
 		const network = balance.assetNetwork ? ` ${balance.assetNetwork}` : ''
 
 		return `${formatExactAmount(balance.amount)} ${balance.assetCode}${network}`
+	}
+
+	function getCurrencyKey(assetCode: string, assetNetwork: string | null) {
+		return assetNetwork ? `${assetCode}:${assetNetwork}` : assetCode
+	}
+
+	function getBalanceCurrencyKey(balance: Bucket['balance']) {
+		return balance ? getCurrencyKey(balance.assetCode, balance.assetNetwork) : null
+	}
+
+	function formatCurrencyLabel(assetCode: string, assetNetwork: string | null) {
+		return assetNetwork ? `${assetCode} ${assetNetwork}` : assetCode
+	}
+
+	function buildCurrencyOptions(buckets: Bucket[]): CurrencyOption[] {
+		const currenciesByKey = new Map<string, CurrencyOption>()
+
+		for (const bucket of buckets) {
+			if (!bucket.balance) {
+				continue
+			}
+
+			const key = getCurrencyKey(bucket.balance.assetCode, bucket.balance.assetNetwork)
+
+			if (!currenciesByKey.has(key)) {
+				currenciesByKey.set(key, {
+					key,
+					assetCode: bucket.balance.assetCode,
+					assetNetwork: bucket.balance.assetNetwork,
+					label: formatCurrencyLabel(bucket.balance.assetCode, bucket.balance.assetNetwork)
+				})
+			}
+		}
+
+		return [...currenciesByKey.values()].sort(
+			(firstCurrency, secondCurrency) =>
+				firstCurrency.assetCode.localeCompare(secondCurrency.assetCode) ||
+				(firstCurrency.assetNetwork ?? '').localeCompare(secondCurrency.assetNetwork ?? '')
+		)
+	}
+
+	function getOwnerTagColor(color: string | null | undefined) {
+		const normalizedColor = color?.trim().toUpperCase() ?? ''
+
+		return /^#[0-9A-F]{6}$/.test(normalizedColor) ? normalizedColor : '#57534F'
+	}
+
+	function getOwnerTagTextColor(color: string | null | undefined) {
+		const tagColor = getOwnerTagColor(color)
+		const red = Number.parseInt(tagColor.slice(1, 3), 16) / 255
+		const green = Number.parseInt(tagColor.slice(3, 5), 16) / 255
+		const blue = Number.parseInt(tagColor.slice(5, 7), 16) / 255
+		const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+		return luminance > 0.58 ? '#181716' : '#FFFFFF'
+	}
+
+	function getBucketOwnerSortRank(bucket: Bucket) {
+		if (currentUserId !== null && bucket.ownerId === currentUserId) {
+			return 0
+		}
+
+		if (bucket.ownerId !== null) {
+			return 1
+		}
+
+		return 2
+	}
+
+	function compareBucketsByOwner(first: Bucket, second: Bucket) {
+		const rankDifference = getBucketOwnerSortRank(first) - getBucketOwnerSortRank(second)
+
+		if (rankDifference !== 0) {
+			return rankDifference
+		}
+
+		const ownerDifference = (first.owner?.name ?? '').localeCompare(second.owner?.name ?? '')
+
+		if (ownerDifference !== 0) {
+			return ownerDifference
+		}
+
+		return (first.name ?? '').localeCompare(second.name ?? '')
 	}
 
 	function buildBucketGroupOptions(groups: BucketGroup[], buckets: Bucket[]): BucketGroupOption[] {
@@ -176,7 +276,7 @@
 		for (const group of groupOptions) {
 			nodesById.set(group.id, {
 				...group,
-				buckets: bucketsByGroupId.get(group.id) ?? [],
+				buckets: (bucketsByGroupId.get(group.id) ?? []).toSorted(compareBucketsByOwner),
 				children: []
 			})
 		}
@@ -202,7 +302,7 @@
 
 		return {
 			groups,
-			ungroupedBuckets: bucketsByGroupId.get(null) ?? []
+			ungroupedBuckets: (bucketsByGroupId.get(null) ?? []).toSorted(compareBucketsByOwner)
 		}
 	}
 
@@ -222,16 +322,30 @@
 		}
 	}
 
-	function filterBuckets(buckets: Bucket[], tagIds: number[], ownerId: string | null) {
+	function filterBuckets(
+		buckets: Bucket[],
+		tagIds: number[],
+		ownerId: string | null,
+		currencyKeys: string[]
+	) {
 		const filterTagIds = Array.isArray(tagIds) ? tagIds : []
+		const filterCurrencyKeys = Array.isArray(currencyKeys) ? currencyKeys : []
 
-		if (filterTagIds.length === 0 && ownerId === null) {
+		if (filterTagIds.length === 0 && filterCurrencyKeys.length === 0 && ownerId === null) {
 			return buckets
 		}
 
 		return buckets.filter((bucket) => {
 			if (ownerId !== null && bucket.ownerId !== ownerId) {
 				return false
+			}
+
+			if (filterCurrencyKeys.length > 0) {
+				const bucketCurrencyKey = getBalanceCurrencyKey(bucket.balance)
+
+				if (!bucketCurrencyKey || !filterCurrencyKeys.includes(bucketCurrencyKey)) {
+					return false
+				}
 			}
 
 			if (filterTagIds.length === 0) {
@@ -313,6 +427,12 @@
 		activeFilterTagIds = activeFilterTags.includes(tagId)
 			? activeFilterTags.filter((activeTagId) => activeTagId !== tagId)
 			: [...activeFilterTags, tagId]
+	}
+
+	function toggleCurrencyFilter(currencyKey: string) {
+		activeFilterCurrencyKeys = activeFilterCurrencies.includes(currencyKey)
+			? activeFilterCurrencies.filter((activeCurrencyKey) => activeCurrencyKey !== currencyKey)
+			: [...activeFilterCurrencies, currencyKey]
 	}
 
 	function toggleOwnerFilter(userId: string) {
@@ -563,12 +683,15 @@
 		{:else}
 			<div class="min-w-0">
 				<div class="flex min-w-0 flex-wrap items-center gap-2">
+					{#if bucket.owner}
+						<span
+							class="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold"
+							style={`background-color: ${getOwnerTagColor(bucket.owner.color)}; color: ${getOwnerTagTextColor(bucket.owner.color)}`}
+						>
+							{bucket.owner.name}
+						</span>
+					{/if}
 					<h3 class="min-w-0 truncate text-sm font-semibold text-white">{bucket.name}</h3>
-					<span
-						class="shrink-0 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-xs font-medium text-zinc-300"
-					>
-						{bucket.owner?.name ?? 'Shared'}
-					</span>
 				</div>
 
 				{#if removeBucketForm.fields.allIssues()?.[0] || bucketMoveErrorBucketId === bucket.id}
@@ -1017,11 +1140,33 @@
 					</div>
 
 					<div class="grid gap-2">
+						<p class="text-sm font-medium text-zinc-200">Filter by currency</p>
+
+						{#if bucketCurrencyOptions.length > 0}
+							<div class="flex flex-wrap gap-2">
+								{#each bucketCurrencyOptions as currency}
+									{@const isActiveCurrencyFilter = activeFilterCurrencies.includes(currency.key)}
+									<button
+										type="button"
+										onclick={() => toggleCurrencyFilter(currency.key)}
+										aria-pressed={isActiveCurrencyFilter}
+										class={`rounded-md border px-2.5 py-1 text-sm font-medium transition focus:outline-none focus:ring-4 focus:ring-emerald-400/30 ${isActiveCurrencyFilter ? 'border-emerald-400 bg-emerald-400 text-zinc-950 hover:bg-emerald-300' : 'border-zinc-700 text-zinc-100 hover:border-emerald-400 hover:text-emerald-200'}`}
+									>
+										{currency.label}
+									</button>
+								{/each}
+							</div>
+						{:else}
+							<p class="text-sm text-zinc-500">No currencies available.</p>
+						{/if}
+					</div>
+
+					<div class="grid gap-2">
 						<p class="text-sm font-medium text-zinc-200">Filter by owner</p>
 
 						{#if users.length > 0}
 							<div class="flex flex-wrap gap-2">
-							{#each users as user}
+								{#each users as user}
 									{@const isActiveOwnerFilter = activeFilterOwnerId === user.id}
 									<button
 										type="button"

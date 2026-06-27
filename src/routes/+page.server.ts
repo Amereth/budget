@@ -75,7 +75,8 @@ export const load: PageServerLoad = ({ locals }) => {
 	const userRows = db
 		.select({
 			id: users.id,
-			name: users.name
+			name: users.name,
+			color: users.color
 		})
 		.from(users)
 		.orderBy(asc(users.name))
