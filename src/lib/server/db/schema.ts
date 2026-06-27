@@ -146,7 +146,7 @@ export const buckets = sqliteTable(
 	'bucket',
 	{
 		id: integer('id').primaryKey({ autoIncrement: true }),
-		name: text('name').notNull(),
+		name: text('name'),
 		kind: text('kind', {
 			enum: ['card', 'cash', 'bank', 'crypto_wallet', 'exchange', 'savings', 'other']
 		})

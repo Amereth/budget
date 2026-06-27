@@ -21,7 +21,7 @@ type BucketCurrency = {
 
 type BucketRow = {
 	id: number;
-	name: string;
+	name: string | null;
 	groupId: number | null;
 	assetId: number | null;
 };

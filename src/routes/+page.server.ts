@@ -29,7 +29,7 @@ type BucketBalance = {
 
 type BucketRow = {
 	id: number;
-	name: string;
+	name: string | null;
 	kind: string;
 	groupId: number | null;
 	ownerId: string | null;

@@ -25,7 +25,7 @@ export const txCategoryKindSchema = type("'income' | 'expense' | 'both'");
 export const txKindSchema = type("'income' | 'expense'");
 
 export const createBucketSchema = type({
-	name: 'string >= 1',
+	name: 'string | null',
 	kind: bucketKindSchema,
 	groupId: nullableEntityIdSchema,
 	ownerId: nullableUserIdSchema,
@@ -34,7 +34,7 @@ export const createBucketSchema = type({
 });
 
 export const createBucketWithBalanceSchema = type({
-	name: 'string >= 1',
+	name: 'string | null',
 	kind: bucketKindSchema,
 	initialBalance: signedDecimalAmountSchema,
 	assetCode: 'string >= 1'
@@ -47,12 +47,12 @@ export const createBucketOpeningBalanceSchema = type({
 
 export const renameBucketSchema = type({
 	id: entityIdSchema,
-	name: 'string >= 1'
+	name: 'string | null'
 });
 
 export const updateBucketSchema = type({
 	id: entityIdSchema,
-	name: 'string >= 1',
+	name: 'string | null',
 	ownerId: nullableUserIdSchema,
 	tagIds: '(number.integer > 0)[]'
 });

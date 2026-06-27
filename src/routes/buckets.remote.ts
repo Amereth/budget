@@ -29,7 +29,7 @@ type BucketKind = typeof bucketKindSchema.infer;
 type MaybeArray<T> = T | T[];
 
 type BucketFormValues = {
-	name: string;
+	name: string | null;
 	kind: BucketKind;
 	groupId: number | null;
 	ownerId: string | null;
@@ -82,7 +82,7 @@ const scalarFormValueSchema = 'string | number';
 const scalarFormListSchema = '(string | number) | (string | number)[]';
 
 const createBucketFormSchema = type({
-	name: 'string >= 1',
+	name: 'string',
 	kind: bucketKindSchema,
 	groupId: scalarFormValueSchema,
 	'ownerId?': scalarFormListSchema,
@@ -94,7 +94,7 @@ const createBucketFormSchema = type({
 
 const updateBucketFormSchema = type({
 	id: scalarFormValueSchema,
-	name: 'string >= 1',
+	name: 'string',
 	'ownerId?': scalarFormListSchema,
 	'tagId?': scalarFormListSchema
 });
@@ -151,6 +151,12 @@ function parseNullableUserId(value: MaybeArray<string | number> | undefined) {
 	return rawValue === '' || rawValue === 'null' || rawValue === 'shared' ? null : rawValue;
 }
 
+function parseNullableName(value: string | undefined) {
+	const rawValue = String(value ?? '').trim();
+
+	return rawValue === '' ? null : rawValue;
+}
+
 function parseNewTagNames(value: string | undefined) {
 	return uniqueValues(
 		String(value ?? '')
@@ -163,7 +169,7 @@ function parseNewTagNames(value: string | undefined) {
 function validateBucketForm(data: Partial<CreateBucketFormInput>, defaultOwnerId: string) {
 	const kind = String(data.kind ?? '');
 	const values: BucketFormValues = {
-		name: String(data.name ?? '').trim(),
+		name: parseNullableName(data.name),
 		kind: isBucketKind(kind) ? kind : 'other',
 		groupId: parseNullableEntityId(data.groupId),
 		ownerId: data.ownerId === undefined ? defaultOwnerId : parseNullableUserId(data.ownerId),
@@ -212,7 +218,7 @@ function validateBucketForm(data: Partial<CreateBucketFormInput>, defaultOwnerId
 function validateUpdateBucketForm(data: Partial<UpdateBucketFormInput>) {
 	const values = {
 		id: Number(data.id),
-		name: String(data.name ?? '').trim(),
+		name: parseNullableName(data.name),
 		ownerId: parseNullableUserId(data.ownerId),
 		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId)))
 	};
@@ -295,52 +301,56 @@ function validateSetBucketGroupForm(data: Partial<SetBucketGroupFormInput>) {
 }
 
 function getOrCreateAsset(code: string) {
+	const normalizedCode = code.trim();
 	const existing = db
 		.select({ id: assets.id })
 		.from(assets)
-		.where(and(eq(assets.code, code), isNull(assets.network)))
+		.where(and(eq(assets.code, normalizedCode), isNull(assets.network)))
 		.get();
 
 	if (existing) {
 		return existing.id;
 	}
 
-	db.insert(assets).values({ code, kind: 'fiat', network: null, decimals: 2 }).run();
+	db.insert(assets).values({ code: normalizedCode, kind: 'fiat', network: null, decimals: 2 }).run();
 
 	return db
 		.select({ id: assets.id })
 		.from(assets)
-		.where(and(eq(assets.code, code), isNull(assets.network)))
+		.where(and(eq(assets.code, normalizedCode), isNull(assets.network)))
 		.get()?.id;
 }
 
 function getOrCreateBucketTag(name: string) {
+	const normalizedName = name.trim();
 	const existing = db
 		.select({ id: bucketTags.id })
 		.from(bucketTags)
-		.where(eq(bucketTags.name, name))
+		.where(eq(bucketTags.name, normalizedName))
 		.get();
 
 	if (existing) {
 		return existing.id;
 	}
 
-	db.insert(bucketTags).values({ name }).run();
+	db.insert(bucketTags).values({ name: normalizedName }).run();
 
 	return db
 		.select({ id: bucketTags.id })
 		.from(bucketTags)
-		.where(eq(bucketTags.name, name))
+		.where(eq(bucketTags.name, normalizedName))
 		.get()?.id;
 }
 
 function findBucketGroupBySiblingKey(name: string, parentGroupId: number | null) {
+	const normalizedName = name.trim();
+
 	return db
 		.select({ id: bucketGroups.id })
 		.from(bucketGroups)
 		.where(
 			and(
-				eq(bucketGroups.name, name),
+				eq(bucketGroups.name, normalizedName),
 				parentGroupId === null ? isNull(bucketGroups.parentGroupId) : eq(bucketGroups.parentGroupId, parentGroupId)
 			)
 		)

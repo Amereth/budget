@@ -401,6 +401,7 @@
 </svelte:head>
 
 {#snippet bucketRow(bucket: Bucket)}
+	{@const bucketName = bucket.name ?? ''}
 	{@const isEditing = isEditingBucket(bucket)}
 	{@const updateBucketFormId = `update-bucket-${bucket.id}`}
 	{@const editBucketForm = updateBucket.for(bucket.id)}
@@ -437,8 +438,7 @@
 					<input
 						form={updateBucketFormId}
 						name="name"
-						required
-						value={bucket.name}
+						value={bucket.name ?? ''}
 						aria-label="Bucket name"
 						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					/>
@@ -460,7 +460,7 @@
 					<button
 						form={updateBucketFormId}
 						type="submit"
-						aria-label={`Save ${bucket.name}`}
+						aria-label={bucketName ? `Save ${bucketName}` : 'Save bucket'}
 						disabled={!!editBucketForm.pending}
 						class="grid h-8 min-w-8 place-items-center rounded-md border border-emerald-700 px-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-400 hover:text-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-400/40 disabled:cursor-not-allowed disabled:opacity-70"
 					>
@@ -473,7 +473,7 @@
 
 					<button
 						type="button"
-						aria-label={`Cancel editing ${bucket.name}`}
+						aria-label={bucketName ? `Cancel editing ${bucketName}` : 'Cancel editing bucket'}
 						onclick={cancelBucketEdit}
 						class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/20"
 					>
@@ -494,7 +494,7 @@
 						<input type="hidden" name="id" value={bucket.id} />
 						<button
 							type="submit"
-							aria-label={`Delete ${bucket.name}`}
+							aria-label={bucketName ? `Delete ${bucketName}` : 'Delete bucket'}
 							disabled={!bucket.canDelete || !!removeBucketForm.pending}
 							title={bucket.deleteBlockReason || 'Delete bucket'}
 							class="grid h-8 min-w-8 place-items-center rounded-md border border-red-800/70 px-2 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600"
@@ -590,7 +590,7 @@
 
 				<button
 					type="button"
-					aria-label={`Edit ${bucket.name}`}
+					aria-label={bucketName ? `Edit ${bucketName}` : 'Edit bucket'}
 					onclick={() => startBucketEdit(bucket)}
 					class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30 sm:justify-self-end"
 				>
@@ -762,7 +762,6 @@
 					Name
 					<input
 						name="name"
-						required
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 						placeholder="Card, cash, Binance"
 					/>

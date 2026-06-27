@@ -21,7 +21,7 @@ type BucketCurrency = {
 
 type BucketRow = {
 	id: number;
-	name: string;
+	name: string | null;
 	groupId: number | null;
 	assetId: number | null;
 };
@@ -143,8 +143,8 @@ export const load: PageServerLoad = () => {
 
 			return {
 				...swap,
-				fromBucketName: bucketsById.get(swap.fromBucketId)?.name ?? 'Unknown bucket',
-				toBucketName: bucketsById.get(swap.toBucketId)?.name ?? 'Unknown bucket',
+				fromBucketName: bucketsById.get(swap.fromBucketId)?.name ?? '',
+				toBucketName: bucketsById.get(swap.toBucketId)?.name ?? '',
 				fromAssetLabel: fromAsset ? formatAsset(fromAsset.code, fromAsset.network) : 'Unknown asset',
 				toAssetLabel: toAsset ? formatAsset(toAsset.code, toAsset.network) : 'Unknown asset'
 			};
