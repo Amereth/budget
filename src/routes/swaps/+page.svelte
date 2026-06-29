@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatAmount as formatExactAmount, toAmount as parseExactAmount } from '$lib/amount'
 	import AppNavigation from '$lib/AppNavigation.svelte'
+	import { Equal, Minus, Plus } from 'lucide-svelte'
 	import { onMount } from 'svelte'
 	import { createSwap } from './swaps.remote'
 
@@ -55,6 +56,9 @@
 	const fromBucket = $derived(getBucket(fromBucketId))
 	const toBucket = $derived(getBucket(toBucketId))
 	const bucketOptionGroups = $derived(buildBucketOptionGroups(bucketGroups, buckets))
+	const toResultingAmountIsLessThanCurrent = $derived(
+		isResultingAmountLessThanCurrent(getBucketCurrentAmount(toBucket), toResultingAmount)
+	)
 	const dateFormatter = $derived(
 		new Intl.DateTimeFormat(numberLocale, {
 			dateStyle: 'medium'
@@ -271,6 +275,13 @@
 			: resultingAmount.minus(currentAmount).toFixed()
 	}
 
+	function isResultingAmountLessThanCurrent(currentValue: string, resultingValue: string) {
+		const currentAmount = parseAmount(currentValue)
+		const resultingAmount = parseAmount(resultingValue)
+
+		return Boolean(currentAmount && resultingAmount && resultingAmount.isLessThan(currentAmount))
+	}
+
 	function formatBucketOption(bucket: Bucket) {
 		const parts = []
 
@@ -389,31 +400,37 @@
 						</p>
 					{/if}
 
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						Amount sent
+					<div class="mt-3 grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-2">
+						<span
+							class="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]"
+						>
+							<Minus class="h-4 w-4" aria-hidden="true" />
+						</span>
 						<input
 							name="fromAmount"
 							type="text"
 							inputmode="decimal"
 							required
+							aria-label="Amount sent"
 							value={fromAmount}
 							oninput={handleFromAmountInput}
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							placeholder="100"
 						/>
-					</label>
 
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						Balance after swap
+						<span
+							class="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]"
+						>
+							<Equal class="h-4 w-4" aria-hidden="true" />
+						</span>
 						<input
 							type="text"
 							inputmode="decimal"
+							aria-label="From balance after swap"
 							value={fromResultingAmount}
 							oninput={handleFromResultingAmountInput}
 							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							placeholder="0"
 						/>
-					</label>
+					</div>
 				</section>
 
 				<section class="rounded-lg border border-zinc-800 bg-zinc-950/50 p-4">
@@ -444,31 +461,49 @@
 						</p>
 					{/if}
 
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						Amount received
-						<input
-							name="toAmount"
-							type="text"
-							inputmode="decimal"
-							required
-							value={toAmount}
-							oninput={handleToAmountInput}
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							placeholder="98.50"
-						/>
-					</label>
+					<div class="mt-3 grid gap-2">
+						<div class="grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-2">
+							<span
+								class={toResultingAmountIsLessThanCurrent
+									? 'flex h-9 w-9 items-center justify-center rounded-md border border-red-900 bg-red-950/20 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'
+									: 'flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'}
+							>
+								<Plus class="h-4 w-4" aria-hidden="true" />
+							</span>
+							<input
+								name="toAmount"
+								type="text"
+								inputmode="decimal"
+								required
+								aria-label="Amount received"
+								value={toAmount}
+								oninput={handleToAmountInput}
+								aria-invalid={toResultingAmountIsLessThanCurrent}
+								class={toResultingAmountIsLessThanCurrent
+									? 'w-full min-w-0 rounded-md border border-red-900 bg-red-950/20 px-3 py-2 text-white outline-none ring-red-950/60 transition focus:border-red-800 focus:ring-4'
+									: 'w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4'}
+							/>
 
-					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
-						Balance after swap
-						<input
-							type="text"
-							inputmode="decimal"
-							value={toResultingAmount}
-							oninput={handleToResultingAmountInput}
-							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-							placeholder="0"
-						/>
-					</label>
+							<span
+								class={toResultingAmountIsLessThanCurrent
+									? 'flex h-9 w-9 items-center justify-center rounded-md border border-red-900 bg-red-950/20 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'
+									: 'flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'}
+							>
+								<Equal class="h-4 w-4" aria-hidden="true" />
+							</span>
+							<input
+								type="text"
+								inputmode="decimal"
+								aria-label="To balance after swap"
+								value={toResultingAmount}
+								oninput={handleToResultingAmountInput}
+								aria-invalid={toResultingAmountIsLessThanCurrent}
+								class={toResultingAmountIsLessThanCurrent
+									? 'w-full min-w-0 rounded-md border border-red-900 bg-red-950/20 px-3 py-2 text-white outline-none ring-red-950/60 transition focus:border-red-800 focus:ring-4'
+									: 'w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4'}
+							/>
+						</div>
+					</div>
 				</section>
 			</div>
 
@@ -478,7 +513,6 @@
 					<input
 						name="description"
 						class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
-						placeholder="Move cash to card"
 					/>
 				</label>
 
