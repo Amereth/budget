@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatAmount as formatExactAmount } from '$lib/amount'
+	import { formatAmount as formatExactAmount, toAmount as parseExactAmount } from '$lib/amount'
 	import AppNavigation from '$lib/AppNavigation.svelte'
 	import { onMount } from 'svelte'
 	import { createSwap } from './swaps.remote'
@@ -44,7 +44,13 @@
 
 	let fromBucketId = $state(initialFromBucketId)
 	let toBucketId = $state(initialToBucketId)
+	let fromAmount = $state('')
+	let toAmount = $state('')
+	let fromResultingAmount = $state('')
+	let toResultingAmount = $state('')
 	let occurredOn = $state(today())
+	let previousFromBalanceKey = ''
+	let previousToBalanceKey = ''
 
 	const fromBucket = $derived(getBucket(fromBucketId))
 	const toBucket = $derived(getBucket(toBucketId))
@@ -59,12 +65,38 @@
 		numberLocale = window.navigator.language
 	})
 
+	$effect(() => {
+		const balanceKey = getBucketBalanceKey(fromBucketId, fromBucket)
+
+		if (balanceKey === previousFromBalanceKey) {
+			return
+		}
+
+		previousFromBalanceKey = balanceKey
+		fromResultingAmount = calculateResultingAmount(getBucketCurrentAmount(fromBucket), fromAmount, 'from')
+	})
+
+	$effect(() => {
+		const balanceKey = getBucketBalanceKey(toBucketId, toBucket)
+
+		if (balanceKey === previousToBalanceKey) {
+			return
+		}
+
+		previousToBalanceKey = balanceKey
+		toResultingAmount = calculateResultingAmount(getBucketCurrentAmount(toBucket), toAmount, 'to')
+	})
+
 	function clearFormMessage() {
 		formMessage = ''
 	}
 
 	function getSelectValue(event: Event) {
 		return (event.currentTarget as HTMLSelectElement).value
+	}
+
+	function getInputValue(event: Event) {
+		return (event.currentTarget as HTMLInputElement).value
 	}
 
 	function handleFromBucketChange(event: Event) {
@@ -79,9 +111,41 @@
 		toBucketId = getSelectValue(event)
 	}
 
+	function handleFromAmountInput(event: Event) {
+		fromAmount = getInputValue(event)
+		fromResultingAmount = calculateResultingAmount(getBucketCurrentAmount(fromBucket), fromAmount, 'from')
+	}
+
+	function handleFromResultingAmountInput(event: Event) {
+		fromResultingAmount = getInputValue(event)
+		fromAmount = calculateSwapAmount(getBucketCurrentAmount(fromBucket), fromResultingAmount, 'from')
+	}
+
+	function handleToAmountInput(event: Event) {
+		toAmount = getInputValue(event)
+		toResultingAmount = calculateResultingAmount(getBucketCurrentAmount(toBucket), toAmount, 'to')
+	}
+
+	function handleToResultingAmountInput(event: Event) {
+		toResultingAmount = getInputValue(event)
+		toAmount = calculateSwapAmount(getBucketCurrentAmount(toBucket), toResultingAmount, 'to')
+	}
+
 	function resetSwapForm() {
 		fromBucketId = getInitialFromBucketId()
 		toBucketId = getInitialToBucketId(fromBucketId)
+		fromAmount = ''
+		toAmount = ''
+		fromResultingAmount = calculateResultingAmount(
+			getBucketCurrentAmount(getBucket(fromBucketId)),
+			fromAmount,
+			'from'
+		)
+		toResultingAmount = calculateResultingAmount(
+			getBucketCurrentAmount(getBucket(toBucketId)),
+			toAmount,
+			'to'
+		)
 		occurredOn = today()
 	}
 
@@ -146,6 +210,65 @@
 
 	function formatCurrencyOption(currency: BucketCurrency) {
 		return `${formatAssetLabel(currency)} · ${formatExactAmount(currency.amount)}`
+	}
+
+	function getBucketCurrentAmount(bucket: Bucket | undefined) {
+		return bucket?.currency?.amount ?? ''
+	}
+
+	function getBucketBalanceKey(bucketId: string, bucket: Bucket | undefined) {
+		return [bucketId, bucket?.currency?.assetId ?? '', bucket?.currency?.amount ?? ''].join(':')
+	}
+
+	function parseAmount(value: string) {
+		const trimmedValue = value.trim()
+
+		if (!trimmedValue) {
+			return null
+		}
+
+		const amount = parseExactAmount(trimmedValue)
+
+		return amount.isFinite() ? amount : null
+	}
+
+	function calculateResultingAmount(
+		currentValue: string,
+		amountValue: string,
+		direction: 'from' | 'to'
+	) {
+		const currentAmount = parseAmount(currentValue)
+
+		if (!currentAmount) {
+			return ''
+		}
+
+		const swapAmount = parseAmount(amountValue)
+
+		if (!swapAmount) {
+			return currentAmount.toFixed()
+		}
+
+		return direction === 'from'
+			? currentAmount.minus(swapAmount).toFixed()
+			: currentAmount.plus(swapAmount).toFixed()
+	}
+
+	function calculateSwapAmount(
+		currentValue: string,
+		resultingValue: string,
+		direction: 'from' | 'to'
+	) {
+		const currentAmount = parseAmount(currentValue)
+		const resultingAmount = parseAmount(resultingValue)
+
+		if (!currentAmount || !resultingAmount) {
+			return ''
+		}
+
+		return direction === 'from'
+			? currentAmount.minus(resultingAmount).toFixed()
+			: resultingAmount.minus(currentAmount).toFixed()
 	}
 
 	function formatBucketOption(bucket: Bucket) {
@@ -268,13 +391,27 @@
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
 						Amount sent
-							<input
-								name="fromAmount"
-								type="text"
-								inputmode="decimal"
-								required
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+						<input
+							name="fromAmount"
+							type="text"
+							inputmode="decimal"
+							required
+							value={fromAmount}
+							oninput={handleFromAmountInput}
+							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 							placeholder="100"
+						/>
+					</label>
+
+					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
+						Balance after swap
+						<input
+							type="text"
+							inputmode="decimal"
+							value={fromResultingAmount}
+							oninput={handleFromResultingAmountInput}
+							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							placeholder="0"
 						/>
 					</label>
 				</section>
@@ -309,13 +446,27 @@
 
 					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
 						Amount received
-							<input
-								name="toAmount"
-								type="text"
-								inputmode="decimal"
-								required
-								class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+						<input
+							name="toAmount"
+							type="text"
+							inputmode="decimal"
+							required
+							value={toAmount}
+							oninput={handleToAmountInput}
+							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 							placeholder="98.50"
+						/>
+					</label>
+
+					<label class="mt-3 grid gap-2 text-sm font-medium text-zinc-200">
+						Balance after swap
+						<input
+							type="text"
+							inputmode="decimal"
+							value={toResultingAmount}
+							oninput={handleToResultingAmountInput}
+							class="w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+							placeholder="0"
 						/>
 					</label>
 				</section>
