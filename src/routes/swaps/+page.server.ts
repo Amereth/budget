@@ -1,14 +1,9 @@
 import { asc, desc } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
-import { assets, bucketGroups, bucketSwaps, buckets, tx, user as users } from '$lib/server/db/schema';
-import {
-	type BucketBalanceMap,
-	addBucketBalance,
-	formatAmount,
-	getPreferredAssetId,
-	negatedAmount
-} from '$lib/amount';
+import { assets, bucketGroups, bucketSwaps, buckets, user as users } from '$lib/server/db/schema';
+import { type BucketBalanceMap, formatAmount, getPreferredAssetId } from '$lib/amount';
+import { getBucketBalances } from '$lib/server/bucket-balances';
 
 import type { PageServerLoad } from './$types';
 
@@ -116,29 +111,7 @@ export const load: PageServerLoad = () => {
 		.orderBy(desc(bucketSwaps.occurredOn), desc(bucketSwaps.id))
 		.all();
 
-	const balances: BucketBalanceMap = new Map();
-
-	for (const transaction of db
-		.select({
-			bucketId: tx.bucketId,
-			assetId: tx.assetId,
-			kind: tx.kind,
-			amount: tx.amount
-		})
-		.from(tx)
-		.all()) {
-		addBucketBalance(
-			balances,
-			transaction.bucketId,
-			transaction.assetId,
-			transaction.kind === 'income' ? transaction.amount : negatedAmount(transaction.amount)
-		);
-	}
-
-	for (const swap of swapRows) {
-		addBucketBalance(balances, swap.fromBucketId, swap.fromAssetId, negatedAmount(swap.fromAmount));
-		addBucketBalance(balances, swap.toBucketId, swap.toAssetId, swap.toAmount);
-	}
+	const balances = getBucketBalances();
 
 	const bucketsById = new Map(bucketRows.map((bucket) => [bucket.id, bucket]));
 

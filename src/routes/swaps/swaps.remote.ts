@@ -1,18 +1,13 @@
 import { form, getRequestEvent } from '$app/server';
 import { error, invalid } from '@sveltejs/kit';
 import { type } from 'arktype';
-import { eq, or } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import { db } from '$lib/server/db';
-import { assets, bucketSwaps, buckets, tx } from '$lib/server/db/schema';
+import { assets, bucketSwaps, buckets } from '$lib/server/db/schema';
 import { createBucketSwapSchema } from '$lib/server/validation/budget';
-import {
-	type AssetBalanceMap,
-	addAssetBalance,
-	formatAmount,
-	getPreferredAssetId,
-	negatedAmount
-} from '$lib/amount';
+import { formatAmount, getPreferredAssetId } from '$lib/amount';
+import { getBucketAssetBalances } from '$lib/server/bucket-balances';
 
 const scalarFormValueSchema = 'string | number';
 
@@ -66,44 +61,7 @@ function getBucket(id: number) {
 }
 
 function getBucketCurrency(bucket: BucketRecord): BucketCurrency | null {
-	const balances: AssetBalanceMap = new Map();
-
-	for (const transaction of db
-		.select({
-			assetId: tx.assetId,
-			kind: tx.kind,
-			amount: tx.amount
-		})
-		.from(tx)
-		.where(eq(tx.bucketId, bucket.id))
-		.all()) {
-		addAssetBalance(
-			balances,
-			transaction.assetId,
-			transaction.kind === 'income' ? transaction.amount : negatedAmount(transaction.amount)
-		);
-	}
-
-	for (const swap of db
-		.select({
-			fromBucketId: bucketSwaps.fromBucketId,
-			fromAssetId: bucketSwaps.fromAssetId,
-			fromAmount: bucketSwaps.fromAmount,
-			toBucketId: bucketSwaps.toBucketId,
-			toAssetId: bucketSwaps.toAssetId,
-			toAmount: bucketSwaps.toAmount
-		})
-		.from(bucketSwaps)
-		.where(or(eq(bucketSwaps.fromBucketId, bucket.id), eq(bucketSwaps.toBucketId, bucket.id)))
-		.all()) {
-		if (swap.fromBucketId === bucket.id) {
-			addAssetBalance(balances, swap.fromAssetId, negatedAmount(swap.fromAmount));
-		}
-
-		if (swap.toBucketId === bucket.id) {
-			addAssetBalance(balances, swap.toAssetId, swap.toAmount);
-		}
-	}
+	const balances = getBucketAssetBalances(bucket.id);
 
 	const assetId = getPreferredAssetId(balances, bucket.assetId);
 

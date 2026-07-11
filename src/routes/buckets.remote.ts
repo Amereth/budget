@@ -11,6 +11,7 @@ import {
 	bucketTags,
 	bucketSwaps,
 	buckets,
+	corrections,
 	tx,
 	txLabels,
 	user as users
@@ -24,7 +25,15 @@ import {
 	setBucketGroupSchema,
 	updateBucketSchema
 } from '$lib/server/validation/budget';
-import { absAmount, formatAmount, isNegativeAmount, isZeroAmount } from '$lib/amount';
+import {
+	absAmount,
+	formatAmount,
+	getPreferredAssetId,
+	isNegativeAmount,
+	isZeroAmount,
+	minusAmount
+} from '$lib/amount';
+import { getBucketAssetBalances } from '$lib/server/bucket-balances';
 type BucketKind = typeof bucketKindSchema.infer;
 type MaybeArray<T> = T | T[];
 
@@ -55,6 +64,7 @@ type UpdateBucketFormInput = {
 	name: string;
 	ownerId: MaybeArray<string | number>;
 	tagId: MaybeArray<string | number>;
+	balance: string | number;
 };
 
 type DeleteBucketFormInput = {
@@ -96,7 +106,8 @@ const updateBucketFormSchema = type({
 	id: scalarFormValueSchema,
 	name: 'string',
 	'ownerId?': scalarFormListSchema,
-	'tagId?': scalarFormListSchema
+	'tagId?': scalarFormListSchema,
+	balance: scalarFormValueSchema
 });
 
 const deleteBucketFormSchema = type({
@@ -220,7 +231,8 @@ function validateUpdateBucketForm(data: Partial<UpdateBucketFormInput>) {
 		id: Number(data.id),
 		name: parseNullableName(data.name),
 		ownerId: parseNullableUserId(data.ownerId),
-		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId)))
+		tagIds: uniqueValues(getAll(data.tagId).map((tagId) => Number(tagId))),
+		balance: String(data.balance ?? '').trim()
 	};
 	const validation = updateBucketSchema(values);
 
@@ -558,7 +570,7 @@ export const updateBucket = form(updateBucketFormSchema, (data, issue): BucketFo
 	}
 
 	const bucket = db
-		.select({ id: buckets.id })
+		.select({ id: buckets.id, assetId: buckets.assetId })
 		.from(buckets)
 		.where(eq(buckets.id, validation.data.id))
 		.get();
@@ -566,6 +578,16 @@ export const updateBucket = form(updateBucketFormSchema, (data, issue): BucketFo
 	if (!bucket) {
 		invalid(issue.id('Bucket was not found.'));
 	}
+
+	const balances = getBucketAssetBalances(bucket.id);
+	const assetId = getPreferredAssetId(balances, bucket.assetId);
+
+	if (!assetId) {
+		invalid(issue.balance('Bucket has no asset to correct.'));
+	}
+
+	const currentBalance = balances.get(assetId) ?? '0';
+	const correctionAmount = formatAmount(minusAmount(validation.data.balance, currentBalance));
 
 	if (validation.data.ownerId !== null && !findUserById(validation.data.ownerId)) {
 		invalid('Owner was not found.');
@@ -586,24 +608,42 @@ export const updateBucket = form(updateBucketFormSchema, (data, issue): BucketFo
 		}
 	}
 
-	db.update(buckets)
-		.set({
-			name: validation.data.name,
-			ownerId: validation.data.ownerId
-		})
-		.where(eq(buckets.id, validation.data.id))
-		.run();
-
-	db.delete(bucketTagAssignments).where(eq(bucketTagAssignments.bucketId, validation.data.id)).run();
-
-	for (const tagId of validation.data.tagIds) {
-		db.insert(bucketTagAssignments)
-			.values({
-				bucketId: validation.data.id,
-				tagId
+	db.transaction((transactionDb) => {
+		transactionDb
+			.update(buckets)
+			.set({
+				name: validation.data.name,
+				ownerId: validation.data.ownerId
 			})
+			.where(eq(buckets.id, validation.data.id))
 			.run();
-	}
+
+		transactionDb
+			.delete(bucketTagAssignments)
+			.where(eq(bucketTagAssignments.bucketId, validation.data.id))
+			.run();
+
+		for (const tagId of validation.data.tagIds) {
+			transactionDb
+				.insert(bucketTagAssignments)
+				.values({
+					bucketId: validation.data.id,
+					tagId
+				})
+				.run();
+		}
+
+		if (!isZeroAmount(correctionAmount)) {
+			transactionDb
+				.insert(corrections)
+				.values({
+					bucketId: validation.data.id,
+					assetId,
+					amount: correctionAmount
+				})
+				.run();
+		}
+	});
 
 	return {
 		success: true,
@@ -662,6 +702,7 @@ export const deleteBucket = form(deleteBucketFormSchema, (data, issue): BucketFo
 		db.delete(tx).where(eq(tx.bucketId, validation.data.id)).run();
 	}
 
+	db.delete(corrections).where(eq(corrections.bucketId, validation.data.id)).run();
 	db.delete(bucketTagAssignments).where(eq(bucketTagAssignments.bucketId, validation.data.id)).run();
 	db.delete(buckets).where(eq(buckets.id, validation.data.id)).run();
 

@@ -720,13 +720,24 @@
 				<input form={updateBucketFormId} type="hidden" name="tagId[]" value={tagId} />
 			{/each}
 
-			<div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-				<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+			<div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+				<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_12rem_12rem]">
 					<input
 						form={updateBucketFormId}
 						name="name"
 						value={bucket.name ?? ''}
 						aria-label="Bucket name"
+						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
+					/>
+
+					<input
+						form={updateBucketFormId}
+						name="balance"
+						type="text"
+						inputmode="decimal"
+						required
+						value={formatExactAmount(bucket.balance?.amount ?? '0')}
+						aria-label="Bucket balance"
 						class="h-10 w-full min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-white outline-none ring-emerald-400/40 transition focus:border-emerald-400 focus:ring-4"
 					/>
 

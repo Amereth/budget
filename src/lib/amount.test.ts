@@ -6,6 +6,7 @@ import {
 	formatAmount,
 	isNegativeAmount,
 	isZeroAmount,
+	minusAmount,
 	negatedAmount,
 	plusAmount,
 	toAmount
@@ -18,6 +19,12 @@ describe('amount helpers', () => {
 
 	test('subtracts small crypto denominations exactly', () => {
 		expect(formatAmount(plusAmount('0.05954768', negatedAmount('0.00000001')))).toBe('0.05954767');
+	});
+
+	test('calculates positive and negative balance corrections exactly', () => {
+		expect(formatAmount(minusAmount('125.25', '100'))).toBe('25.25');
+		expect(formatAmount(minusAmount('80', '100'))).toBe('-20');
+		expect(formatAmount(minusAmount('-5.5', '-10'))).toBe('4.5');
 	});
 
 	test('formats absolute amounts without exponential notation', () => {

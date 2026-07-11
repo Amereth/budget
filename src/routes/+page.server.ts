@@ -8,6 +8,7 @@ import {
 	bucketTags,
 	bucketSwaps,
 	buckets,
+	corrections,
 	tx,
 	user as users
 } from '$lib/server/db/schema';
@@ -170,6 +171,17 @@ export const load: PageServerLoad = ({ locals }) => {
 		if (transaction.kind === 'expense') {
 			incrementCount(outgoingTxCounts, transaction.bucketId);
 		}
+	}
+
+	for (const correction of db
+		.select({
+			bucketId: corrections.bucketId,
+			assetId: corrections.assetId,
+			amount: corrections.amount
+		})
+		.from(corrections)
+		.all()) {
+		addBucketBalance(balances, correction.bucketId, correction.assetId, correction.amount);
 	}
 
 	for (const swap of db

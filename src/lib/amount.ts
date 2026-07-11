@@ -24,6 +24,10 @@ export function plusAmount(first: AmountValue, second: AmountValue) {
 	return toAmount(first).plus(toAmount(second));
 }
 
+export function minusAmount(first: AmountValue, second: AmountValue) {
+	return toAmount(first).minus(toAmount(second));
+}
+
 export function negatedAmount(value: AmountValue) {
 	return toAmount(value).negated();
 }

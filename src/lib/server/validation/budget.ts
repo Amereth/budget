@@ -54,7 +54,8 @@ export const updateBucketSchema = type({
 	id: entityIdSchema,
 	name: 'string | null',
 	ownerId: nullableUserIdSchema,
-	tagIds: '(number.integer > 0)[]'
+	tagIds: '(number.integer > 0)[]',
+	balance: signedDecimalAmountSchema
 });
 
 export const deleteBucketSchema = type({

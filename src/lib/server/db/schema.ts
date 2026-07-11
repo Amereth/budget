@@ -266,6 +266,31 @@ export const tx = sqliteTable(
 	]
 );
 
+export const corrections = sqliteTable(
+	'correction',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		bucketId: integer('bucket_id')
+			.notNull()
+			.references(() => buckets.id),
+		assetId: integer('asset_id')
+			.notNull()
+			.references(() => assets.id),
+		amount: text('amount').notNull(),
+		occurredOn: text('occurred_on')
+			.notNull()
+			.default(sql`(date('now'))`),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		index('correction_bucket_idx').on(table.bucketId),
+		index('correction_asset_idx').on(table.assetId),
+		index('correction_occurred_on_idx').on(table.occurredOn)
+	]
+);
+
 export const txLabels = sqliteTable(
 	'tx_label',
 	{
@@ -359,6 +384,7 @@ export const bucketRelations = relations(buckets, ({ one, many }) => ({
 	}),
 	tags: many(bucketTagAssignments),
 	tx: many(tx),
+	corrections: many(corrections),
 	swapsFrom: many(bucketSwaps, { relationName: 'fromBucket' }),
 	swapsTo: many(bucketSwaps, { relationName: 'toBucket' })
 }));
@@ -381,6 +407,7 @@ export const bucketTagAssignmentRelations = relations(bucketTagAssignments, ({ o
 export const assetRelations = relations(assets, ({ many }) => ({
 	buckets: many(buckets),
 	tx: many(tx),
+	corrections: many(corrections),
 	swapsFrom: many(bucketSwaps, { relationName: 'fromAsset' }),
 	swapsTo: many(bucketSwaps, { relationName: 'toAsset' })
 }));
@@ -408,6 +435,17 @@ export const txRelations = relations(tx, ({ one, many }) => ({
 		references: [txCategories.id]
 	}),
 	labels: many(txLabels)
+}));
+
+export const correctionRelations = relations(corrections, ({ one }) => ({
+	bucket: one(buckets, {
+		fields: [corrections.bucketId],
+		references: [buckets.id]
+	}),
+	asset: one(assets, {
+		fields: [corrections.assetId],
+		references: [assets.id]
+	})
 }));
 
 export const txLabelRelations = relations(txLabels, ({ one }) => ({
@@ -540,6 +578,9 @@ export type NewLabel = typeof labels.$inferInsert;
 
 export type Tx = typeof tx.$inferSelect;
 export type NewTx = typeof tx.$inferInsert;
+
+export type Correction = typeof corrections.$inferSelect;
+export type NewCorrection = typeof corrections.$inferInsert;
 
 export type TxLabel = typeof txLabels.$inferSelect;
 export type NewTxLabel = typeof txLabels.$inferInsert;
