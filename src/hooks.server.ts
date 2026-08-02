@@ -45,7 +45,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	if (session && (event.url.pathname === '/login' || event.url.pathname === '/signup')) {
-		throw redirect(303, '/');
+		throw redirect(303, '/budget');
 	}
 
 	return svelteKitHandler({ event, resolve, auth, building });

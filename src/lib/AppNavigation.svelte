@@ -5,12 +5,12 @@
 	import { Cog, LogOut } from 'lucide-svelte'
 
 	const navItems = [
-		{ href: '/', label: 'Buckets' },
-		{ href: '/spending', label: 'Spending' },
-		{ href: '/incomes', label: 'Incomes' },
-		{ href: '/swaps', label: 'Swaps' },
-		{ href: '/tags', label: 'Tags' },
-		{ href: '/settings', label: 'Settings', icon: Cog }
+		{ href: '/budget', label: 'Buckets' },
+		{ href: '/budget/spending', label: 'Spending' },
+		{ href: '/budget/incomes', label: 'Incomes' },
+		{ href: '/budget/swaps', label: 'Swaps' },
+		{ href: '/budget/tags', label: 'Tags' },
+		{ href: '/budget/settings', label: 'Settings', icon: Cog }
 	]
 
 	function isCurrentPath(href: string) {

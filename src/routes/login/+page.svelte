@@ -18,7 +18,7 @@
 			return;
 		}
 
-		await goto('/', { invalidateAll: true });
+		await goto('/budget', { invalidateAll: true });
 	}
 </script>
 
