@@ -1,5 +1,6 @@
 <script lang="ts">
-	import AppNavigation from '$lib/AppNavigation.svelte'
+	import AppPage from '$lib/AppPage.svelte'
+	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import { compareAbsAmount, formatAmount as formatExactAmount, plusAmount } from '$lib/amount'
 	import {
 		Check,
@@ -973,7 +974,7 @@
 	</details>
 {/snippet}
 
-<main class="min-h-screen bg-zinc-950 text-zinc-100">
+<AppPage contentClass="md:grid-cols-[20rem_1fr]">
 	<form
 		bind:this={bucketMoveForm}
 		{...setBucketGroup.enhance(async (bucketGroupForm) => {
@@ -995,17 +996,9 @@
 		<input type="hidden" name="groupId" value={pendingBucketMove.groupId} />
 	</form>
 
-	<section class="mx-auto grid w-full max-w-6xl gap-6 px-5 py-8 md:grid-cols-[20rem_1fr] md:px-8">
-		<div class="md:col-span-2">
-			<div class="flex flex-wrap items-center justify-between gap-3">
-				<div>
-					<p class="text-sm font-medium text-emerald-300">Budget</p>
-					<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Buckets</h1>
-				</div>
-
-				<AppNavigation />
-			</div>
-		</div>
+	<div class="md:col-span-2">
+		<AppPageHeader app="Budget" title="Buckets" />
+	</div>
 
 		<aside class="grid h-fit gap-5">
 			<form
@@ -1436,5 +1429,4 @@
 				</div>
 			{/if}
 		</section>
-	</section>
-</main>
+</AppPage>

@@ -358,6 +358,76 @@ export const bucketSwapLabels = sqliteTable(
 	]
 );
 
+export const cars = sqliteTable(
+	'car',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		model: text('model').notNull(),
+		year: integer('year').notNull(),
+		vin: text('vin'),
+		registrationNumber: text('registration_number'),
+		isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`),
+		updatedAt: text('updated_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		uniqueIndex('car_default_idx')
+			.on(table.isDefault)
+			.where(sql`${table.isDefault} = 1`)
+	]
+);
+
+export const carInsurance = sqliteTable(
+	'car_insurance',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		carId: integer('car_id')
+			.notNull()
+			.references(() => cars.id, { onDelete: 'cascade' }),
+		type: text('type', { enum: ['ukrainian', 'green_card'] }).notNull(),
+		startsOn: text('starts_on'),
+		endsOn: text('ends_on'),
+		originalFilename: text('original_filename'),
+		storageFilename: text('storage_filename'),
+		mimeType: text('mime_type'),
+		fileSize: integer('file_size'),
+		uploadedAt: text('uploaded_at'),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`),
+		updatedAt: text('updated_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [
+		uniqueIndex('car_insurance_car_type_idx').on(table.carId, table.type),
+		index('car_insurance_car_idx').on(table.carId)
+	]
+);
+
+export const refuels = sqliteTable(
+	'refuel',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		carId: integer('car_id')
+			.notNull()
+			.references(() => cars.id, { onDelete: 'cascade' }),
+		fuelType: text('fuel_type', { enum: ['lpg', 'benzine'] }).notNull(),
+		fuelPrice: text('fuel_price').notNull(),
+		currency: text('currency', { enum: ['EUR', 'UAH', 'RON'] }).notNull(),
+		occurredAt: text('occurred_at').notNull(),
+		mileage: text('mileage').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [index('refuel_car_occurred_at_idx').on(table.carId, table.occurredAt)]
+);
+
 export const bucketGroupRelations = relations(bucketGroups, ({ one, many }) => ({
 	parentGroup: one(bucketGroups, {
 		fields: [bucketGroups.parentGroupId],
@@ -494,6 +564,25 @@ export const bucketSwapLabelRelations = relations(bucketSwapLabels, ({ one }) =>
 	})
 }));
 
+export const carRelations = relations(cars, ({ many }) => ({
+	insurance: many(carInsurance),
+	refuels: many(refuels)
+}));
+
+export const carInsuranceRelations = relations(carInsurance, ({ one }) => ({
+	car: one(cars, {
+		fields: [carInsurance.carId],
+		references: [cars.id]
+	})
+}));
+
+export const refuelRelations = relations(refuels, ({ one }) => ({
+	car: one(cars, {
+		fields: [refuels.carId],
+		references: [cars.id]
+	})
+}));
+
 export const userRelations = relations(user, ({ many }) => ({
 	sessions: many(session),
 	accounts: many(account),
@@ -590,3 +679,12 @@ export type NewBucketSwap = typeof bucketSwaps.$inferInsert;
 
 export type BucketSwapLabel = typeof bucketSwapLabels.$inferSelect;
 export type NewBucketSwapLabel = typeof bucketSwapLabels.$inferInsert;
+
+export type Car = typeof cars.$inferSelect;
+export type NewCar = typeof cars.$inferInsert;
+
+export type CarInsurance = typeof carInsurance.$inferSelect;
+export type NewCarInsurance = typeof carInsurance.$inferInsert;
+
+export type Refuel = typeof refuels.$inferSelect;
+export type NewRefuel = typeof refuels.$inferInsert;

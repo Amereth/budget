@@ -1,5 +1,6 @@
 <script lang="ts">
-	import AppNavigation from '$lib/AppNavigation.svelte'
+	import AppPage from '$lib/AppPage.svelte'
+	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import { Check, X } from 'lucide-svelte'
 
 	import { nipponColors } from '$lib/nippon-colors'
@@ -61,16 +62,8 @@
 	<meta name="description" content="Budget settings" />
 </svelte:head>
 
-<main class="min-h-screen bg-zinc-950 text-zinc-100">
-	<section class="mx-auto grid w-full max-w-4xl gap-6 px-5 py-8 md:px-8">
-		<header class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<p class="text-sm font-medium text-emerald-300">Budget</p>
-				<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Settings</h1>
-			</div>
-
-			<AppNavigation />
-		</header>
+<AppPage maxWidth="4xl">
+	<AppPageHeader app="Budget" title="Settings" />
 
 		<form
 			{...updateSettings.enhance(async (settingsForm) => {
@@ -166,5 +159,4 @@
 				</button>
 			</div>
 		</form>
-	</section>
-</main>
+</AppPage>

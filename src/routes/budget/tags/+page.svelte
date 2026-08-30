@@ -1,5 +1,6 @@
 <script lang="ts">
-	import AppNavigation from '$lib/AppNavigation.svelte'
+	import AppPage from '$lib/AppPage.svelte'
+	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import { Check, Pencil, Trash2, X } from 'lucide-svelte'
 	import { createTag, deleteTag, updateTag } from './tags.remote'
 
@@ -33,16 +34,8 @@
 	<meta name="description" content="Budget bucket tags" />
 </svelte:head>
 
-<main class="min-h-screen bg-zinc-950 text-zinc-100">
-	<section class="mx-auto grid w-full max-w-4xl gap-6 px-5 py-8 md:px-8">
-		<header class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<p class="text-sm font-medium text-emerald-300">Budget</p>
-				<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Tags</h1>
-			</div>
-
-			<AppNavigation />
-		</header>
+<AppPage maxWidth="4xl">
+	<AppPageHeader app="Budget" title="Tags" />
 
 		{#if editingTagId === null}
 			<form
@@ -192,5 +185,4 @@
 				</ul>
 			{/if}
 		</section>
-	</section>
-</main>
+</AppPage>

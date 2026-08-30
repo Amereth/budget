@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatAmount as formatExactAmount } from '$lib/amount'
-	import AppNavigation from '$lib/AppNavigation.svelte'
+	import AppPage from '$lib/AppPage.svelte'
+	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import { onMount } from 'svelte'
 	import { createIncome } from './incomes.remote'
 
@@ -180,16 +181,8 @@
 	<meta name="description" content="Add budget incomes" />
 </svelte:head>
 
-<main class="min-h-screen bg-zinc-950 text-zinc-100">
-	<section class="mx-auto grid w-full max-w-5xl gap-6 px-5 py-8 md:px-8">
-		<header class="flex flex-wrap items-center justify-between gap-3">
-			<div>
-				<p class="text-sm font-medium text-emerald-300">Budget</p>
-				<h1 class="mt-1 text-3xl font-semibold tracking-normal text-white">Incomes</h1>
-			</div>
-
-			<AppNavigation />
-		</header>
+<AppPage maxWidth="5xl">
+	<AppPageHeader app="Budget" title="Incomes" />
 
 		<form
 			{...createIncome.enhance(async (incomeForm) => {
@@ -335,5 +328,4 @@
 				{/if}
 			</section>
 		{/if}
-	</section>
-</main>
+</AppPage>
