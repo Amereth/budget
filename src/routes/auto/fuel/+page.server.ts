@@ -1,6 +1,8 @@
 import { fail } from '@sveltejs/kit';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 
+import { toAmount } from '$lib/amount';
+import { getMaximumMileage, getMileageBounds } from '$lib/refuel';
 import { db } from '$lib/server/db';
 import { cars, refuels } from '$lib/server/db/schema';
 
@@ -16,7 +18,7 @@ function textValue(data: FormData, name: string) {
 }
 
 function isPositiveDecimal(value: string) {
-	return /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && Number(value) > 0;
+	return /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && toAmount(value).isGreaterThan(0);
 }
 
 function localNow() {
@@ -27,26 +29,33 @@ function localNow() {
 
 export const load: PageServerLoad = () => {
 	const car = getDefaultCar();
+	const refuelRows = car
+		? db
+				.select()
+				.from(refuels)
+				.where(eq(refuels.carId, car.id))
+				.orderBy(desc(refuels.occurredAt), desc(refuels.id))
+				.all()
+		: [];
 
 	return {
 		car,
-		refuels: car
-			? db
-					.select()
-					.from(refuels)
-					.where(eq(refuels.carId, car.id))
-					.orderBy(desc(refuels.occurredAt), desc(refuels.id))
-					.all()
-			: []
+		refuels: refuelRows,
+		minimumMileage: getMaximumMileage(refuelRows.map((refuel) => refuel.mileage))
 	};
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals }) => {
-		if (!locals.user) return fail(401, { error: 'Unauthorized.' });
+	createRefuel: async ({ request, locals }) => {
+		if (!locals.user) return fail(401, { action: 'createRefuel' as const, error: 'Unauthorized.' });
 
 		const car = getDefaultCar();
-		if (!car) return fail(400, { error: 'Add the default car before recording fuel.' });
+		if (!car) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: 'Add the default car before recording fuel.'
+			});
+		}
 
 		const data = await request.formData();
 		const fuelTypeValue = textValue(data, 'fuelType') || 'benzine';
@@ -56,32 +65,146 @@ export const actions: Actions = {
 		const occurredAt = textValue(data, 'occurredAt') || localNow();
 
 		if (fuelTypeValue !== 'lpg' && fuelTypeValue !== 'benzine') {
-			return fail(400, { error: 'Choose a valid fuel type.' });
+			return fail(400, { action: 'createRefuel' as const, error: 'Choose a valid fuel type.' });
 		}
 		if (currencyValue !== 'EUR' && currencyValue !== 'UAH' && currencyValue !== 'RON') {
-			return fail(400, { error: 'Choose a valid currency.' });
+			return fail(400, { action: 'createRefuel' as const, error: 'Choose a valid currency.' });
 		}
-		if (!isPositiveDecimal(fuelPrice)) {
-			return fail(400, { error: 'Fuel price must be a positive number.' });
+		if (fuelPrice && !isPositiveDecimal(fuelPrice)) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: 'Fuel price must be a positive number.'
+			});
 		}
 		if (!isPositiveDecimal(mileage)) {
-			return fail(400, { error: 'Mileage must be a positive number.' });
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: 'Mileage must be a positive number.'
+			});
+		}
+
+		const previousMileage = getMaximumMileage(
+			db
+				.select({ mileage: refuels.mileage })
+				.from(refuels)
+				.where(eq(refuels.carId, car.id))
+				.all()
+				.map((refuel) => refuel.mileage)
+		);
+		if (previousMileage !== null && toAmount(mileage).isLessThan(previousMileage)) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: `Mileage cannot be lower than the previous value of ${previousMileage}.`
+			});
 		}
 		if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(occurredAt)) {
-			return fail(400, { error: 'Choose a valid date and time.' });
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: 'Choose a valid date and time.'
+			});
 		}
 
 		db.insert(refuels)
 			.values({
 				carId: car.id,
 				fuelType: fuelTypeValue,
-				fuelPrice,
+				fuelPrice: fuelPrice || null,
 				currency: currencyValue,
 				occurredAt,
 				mileage
 			})
 			.run();
 
-		return { success: 'Refuel saved.' };
+		return { action: 'createRefuel' as const, success: 'Refuel saved.' };
+	},
+
+	updateRefuel: async ({ request, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Unauthorized.' });
+
+		const car = getDefaultCar();
+		if (!car) return fail(400, { error: 'Car not found.' });
+
+		const data = await request.formData();
+		const refuelId = Number(textValue(data, 'refuelId'));
+		const values = {
+			fuelType: textValue(data, 'fuelType'),
+			fuelPrice: textValue(data, 'fuelPrice'),
+			currency: textValue(data, 'currency'),
+			occurredAt: textValue(data, 'occurredAt'),
+			mileage: textValue(data, 'mileage')
+		};
+		const failUpdate = (status: number, error: string) => {
+			return fail(status, {
+				action: 'updateRefuel' as const,
+				refuelId,
+				error,
+				values
+			});
+		};
+
+		if (!Number.isInteger(refuelId) || refuelId <= 0) {
+			return failUpdate(400, 'Invalid refuel entry.');
+		}
+
+		const existing = db
+			.select()
+			.from(refuels)
+			.where(and(eq(refuels.id, refuelId), eq(refuels.carId, car.id)))
+			.get();
+		if (!existing) return failUpdate(404, 'Refuel entry not found.');
+
+		if (values.fuelType !== 'lpg' && values.fuelType !== 'benzine') {
+			return failUpdate(400, 'Choose a valid fuel type.');
+		}
+		if (values.currency !== 'EUR' && values.currency !== 'UAH' && values.currency !== 'RON') {
+			return failUpdate(400, 'Choose a valid currency.');
+		}
+		if (values.fuelPrice && !isPositiveDecimal(values.fuelPrice)) {
+			return failUpdate(400, 'Fuel price must be a positive number.');
+		}
+		if (!isPositiveDecimal(values.mileage)) {
+			return failUpdate(400, 'Mileage must be a positive number.');
+		}
+		if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.occurredAt)) {
+			return failUpdate(400, 'Choose a valid date and time.');
+		}
+
+		if (values.mileage !== existing.mileage || values.occurredAt !== existing.occurredAt) {
+			const mileageBounds = getMileageBounds(
+				db
+					.select({ id: refuels.id, occurredAt: refuels.occurredAt, mileage: refuels.mileage })
+					.from(refuels)
+					.where(eq(refuels.carId, car.id))
+					.all(),
+				values.occurredAt,
+				refuelId
+			);
+
+			if (mileageBounds.minimum !== null && toAmount(values.mileage).isLessThan(mileageBounds.minimum)) {
+				return failUpdate(
+					400,
+					`Mileage cannot be lower than the previous value of ${mileageBounds.minimum}.`
+				);
+			}
+			if (mileageBounds.maximum !== null && toAmount(values.mileage).isGreaterThan(mileageBounds.maximum)) {
+				return failUpdate(
+					400,
+					`Mileage cannot be higher than the following value of ${mileageBounds.maximum}.`
+				);
+			}
+		}
+
+		db.update(refuels)
+			.set({
+				fuelType: values.fuelType,
+				fuelPrice: values.fuelPrice || null,
+				currency: values.currency,
+				occurredAt: values.occurredAt,
+				mileage: values.mileage
+			})
+			.where(eq(refuels.id, refuelId))
+			.run();
+
+		return { action: 'updateRefuel' as const, refuelId, success: 'Refuel updated.' };
 	}
 };
