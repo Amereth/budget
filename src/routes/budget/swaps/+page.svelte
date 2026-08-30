@@ -325,7 +325,7 @@
 	<meta name="description" content="Budget bucket swaps" />
 </svelte:head>
 
-<AppPage maxWidth="5xl">
+<AppPage>
 	<AppPageHeader app="Budget" title="Swaps" />
 
 		<form

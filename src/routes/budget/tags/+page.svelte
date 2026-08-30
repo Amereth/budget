@@ -34,7 +34,7 @@
 	<meta name="description" content="Budget bucket tags" />
 </svelte:head>
 
-<AppPage maxWidth="4xl">
+<AppPage>
 	<AppPageHeader app="Budget" title="Tags" />
 
 		{#if editingTagId === null}

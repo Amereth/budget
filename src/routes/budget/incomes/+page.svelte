@@ -181,7 +181,7 @@
 	<meta name="description" content="Add budget incomes" />
 </svelte:head>
 
-<AppPage maxWidth="5xl">
+<AppPage>
 	<AppPageHeader app="Budget" title="Incomes" />
 
 		<form

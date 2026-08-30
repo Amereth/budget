@@ -62,7 +62,7 @@
 	<meta name="description" content="Budget settings" />
 </svelte:head>
 
-<AppPage maxWidth="4xl">
+<AppPage>
 	<AppPageHeader app="Budget" title="Settings" />
 
 		<form
