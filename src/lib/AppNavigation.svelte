@@ -7,7 +7,7 @@
 
 	const apps = [
 		{ href: '/budget', label: 'Budget', prefix: '/budget' },
-		{ href: '/auto', label: 'Auto', prefix: '/auto' }
+		{ href: '/auto/fuel', label: 'Auto', prefix: '/auto' }
 	]
 
 	const budgetItems = [
@@ -61,23 +61,23 @@
 
 	<nav aria-label={`${activeApp.label} pages`} class="flex flex-wrap items-center gap-2">
 		{#each navItems as item}
-			{#if !isCurrentPath(item.href)}
-				{#if item.icon}
+			{#if item.icon}
 				<AppNavigationLink
 					href={item.href}
 					label={item.label}
+					active={isCurrentPath(item.href)}
 					iconOnly
 				>
 					<item.icon class="h-5 w-5" aria-hidden="true" />
 				</AppNavigationLink>
-				{:else}
+			{:else}
 				<AppNavigationLink
 					href={item.href}
 					label={item.label}
+					active={isCurrentPath(item.href)}
 				>
 					{item.label}
 				</AppNavigationLink>
-				{/if}
 			{/if}
 		{/each}
 	</nav>

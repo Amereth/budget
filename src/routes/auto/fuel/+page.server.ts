@@ -58,9 +58,10 @@ export const actions: Actions = {
 		}
 
 		const data = await request.formData();
-		const fuelTypeValue = textValue(data, 'fuelType') || 'benzine';
+		const fuelTypeValue = textValue(data, 'fuelType') || 'lpg';
 		const currencyValue = textValue(data, 'currency') || 'RON';
 		const fuelPrice = textValue(data, 'fuelPrice');
+		const volume = textValue(data, 'volume');
 		const mileage = textValue(data, 'mileage');
 		const occurredAt = textValue(data, 'occurredAt') || localNow();
 
@@ -74,6 +75,12 @@ export const actions: Actions = {
 			return fail(400, {
 				action: 'createRefuel' as const,
 				error: 'Fuel price must be a positive number.'
+			});
+		}
+		if (!isPositiveDecimal(volume)) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: 'Volume must be a positive number.'
 			});
 		}
 		if (!isPositiveDecimal(mileage)) {
@@ -109,6 +116,7 @@ export const actions: Actions = {
 				carId: car.id,
 				fuelType: fuelTypeValue,
 				fuelPrice: fuelPrice || null,
+				volume,
 				currency: currencyValue,
 				occurredAt,
 				mileage
@@ -129,6 +137,7 @@ export const actions: Actions = {
 		const values = {
 			fuelType: textValue(data, 'fuelType'),
 			fuelPrice: textValue(data, 'fuelPrice'),
+			volume: textValue(data, 'volume'),
 			currency: textValue(data, 'currency'),
 			occurredAt: textValue(data, 'occurredAt'),
 			mileage: textValue(data, 'mileage')
@@ -161,6 +170,12 @@ export const actions: Actions = {
 		}
 		if (values.fuelPrice && !isPositiveDecimal(values.fuelPrice)) {
 			return failUpdate(400, 'Fuel price must be a positive number.');
+		}
+		if (values.volume && !isPositiveDecimal(values.volume)) {
+			return failUpdate(400, 'Volume must be a positive number.');
+		}
+		if (!values.volume && existing.volume !== null) {
+			return failUpdate(400, 'Volume must be a positive number.');
 		}
 		if (!isPositiveDecimal(values.mileage)) {
 			return failUpdate(400, 'Mileage must be a positive number.');
@@ -198,6 +213,7 @@ export const actions: Actions = {
 			.set({
 				fuelType: values.fuelType,
 				fuelPrice: values.fuelPrice || null,
+				volume: values.volume || null,
 				currency: values.currency,
 				occurredAt: values.occurredAt,
 				mileage: values.mileage

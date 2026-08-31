@@ -1,0 +1,1 @@
+ALTER TABLE `refuel` ADD `volume` text;

@@ -7,7 +7,7 @@
 	import type { ActionData, PageData } from './$types'
 
 	type Refuel = PageData['refuels'][number]
-	type EditableField = 'fuelType' | 'fuelPrice' | 'currency' | 'occurredAt' | 'mileage'
+	type EditableField = 'fuelType' | 'fuelPrice' | 'volume' | 'currency' | 'occurredAt' | 'mileage'
 	type UpdateValues = Record<EditableField, string>
 	type UpdateFailure = {
 		refuelId: number
@@ -79,7 +79,14 @@
 		}
 
 		const values = candidate.values as Record<string, unknown>
-		const fields: EditableField[] = ['fuelType', 'fuelPrice', 'currency', 'occurredAt', 'mileage']
+		const fields: EditableField[] = [
+			'fuelType',
+			'fuelPrice',
+			'volume',
+			'currency',
+			'occurredAt',
+			'mileage'
+		]
 		if (fields.some((field) => typeof values[field] !== 'string')) return null
 
 		return {
@@ -106,115 +113,153 @@
 			<p>Add a car before recording fuel.</p>
 			<a href="/auto/edit" class="mt-3 inline-block font-semibold underline">Set up the car</a>
 		</section>
-	{:else}
-		<form
-			method="POST"
-			action="?/createRefuel"
-			class="rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
-		>
-			<h2>Заправка</h2>
-			{#if form?.action === 'createRefuel' && form.error}<p
-					class="mt-4 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100"
-				>
-					{form.error}
-				</p>{:else if form?.action === 'createRefuel' && form.success}<p
-					class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-100"
-				>
-					{form.success}
-				</p>{/if}
-
-			<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				<label class="grid gap-2 text-sm font-medium">
-					Топливо
-					<select name="fuelType" class="border px-3 py-2">
-						<option value="benzine">Benzine</option>
-						<option value="lpg">LPG</option>
-					</select>
-				</label>
-				<label class="grid gap-2 text-sm font-medium">
-					<span>Цена за литр</span>
-					<input name="fuelPrice" inputmode="decimal" placeholder="0.00" class="border px-3 py-2" />
-				</label>
-				<label class="grid gap-2 text-sm font-medium">
-					Валюта
-					<select name="currency" class="border px-3 py-2">
-						<option value="RON">RON</option>
-						<option value="EUR">EUR</option>
-						<option value="UAH">UAH</option>
-					</select>
-				</label>
-				<div class="grid gap-2 text-sm font-medium">
-					<label for="occurredAt">Дата и время</label>
-					<div class="flex gap-2">
-						<input
-							id="occurredAt"
-							name="occurredAt"
-							type="datetime-local"
-							bind:value={occurredAt}
-							class="min-w-0 flex-1 border px-3 py-2"
-						/>
-						<button
-							type="button"
-							onclick={() => (occurredAt = '')}
-							class="rounded-md border border-zinc-700 px-3 py-2 font-semibold text-zinc-300 hover:bg-zinc-800"
-						>
-							Clear
-						</button>
-					</div>
-				</div>
-				<label class="grid gap-2 text-sm font-medium">
-					Пробег (мили)
-					<input
-						name="mileage"
-						type="number"
-						required
-						min={data.minimumMileage ?? '0'}
-						step="any"
-						inputmode="decimal"
-						placeholder={data.minimumMileage ?? '123456'}
-						class="border px-3 py-2"
-					/>
-					{#if data.minimumMileage}
-						<span class="text-xs font-normal text-zinc-400">
-							Must be at least {data.minimumMileage} miles.
-						</span>
-					{/if}
-				</label>
-			</div>
-			<button
-				type="submit"
-				class="mt-5 rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600"
-			>
-				Add refuel
-			</button>
-		</form>
 	{/if}
 
 	<section
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
 		<div class="border-b border-zinc-800 px-5 py-4"><h2>Refuel history</h2></div>
-		{#if data.refuels.length === 0}
-			<p class="px-5 py-8 text-center text-sm text-zinc-400">No refuels recorded yet.</p>
-		{:else}
-			<div class="overflow-x-auto">
-				<table class="w-full min-w-[64rem] text-left text-sm">
-					<thead class="bg-zinc-800/70 text-zinc-300">
-						<tr>
-							<th class="px-5 py-3 font-medium">Date & time</th>
-							<th class="px-5 py-3 font-medium">Fuel</th>
-							<th class="px-5 py-3 font-medium">Price</th>
-							<th class="px-5 py-3 font-medium">Mileage</th>
-							<th class="px-5 py-3 text-right font-medium">
-								<span class="sr-only">Actions</span>
-							</th>
+		<div>
+			<table class="refuel-table w-full text-left text-sm">
+				<thead class="bg-zinc-800/70 text-zinc-300">
+					<tr>
+						<th class="px-5 py-3 font-medium">Date & time</th>
+						<th class="px-5 py-3 font-medium">Fuel</th>
+						<th class="px-5 py-3 font-medium">Price</th>
+						<th class="px-5 py-3 font-medium">Volume</th>
+						<th class="px-5 py-3 font-medium">Mileage</th>
+						<th class="px-5 py-3 text-right font-medium">
+							<span class="sr-only">Actions</span>
+						</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-zinc-800">
+					{#if data.car}
+						<tr class="form-row bg-zinc-950/30 align-top">
+							<td data-label="Date & time" class="px-3 py-3">
+								<label class="sr-only" for="create-occurred-at">Date and time</label>
+								<div
+									class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 md:min-w-72 md:grid-cols-[minmax(11rem,1fr)_auto]"
+								>
+									<input
+										id="create-occurred-at"
+										name="occurredAt"
+										form="create-refuel"
+										type="datetime-local"
+										bind:value={occurredAt}
+										class="w-full border px-2 py-1.5"
+									/>
+									<button
+										type="button"
+										aria-label="Clear date and time"
+										title="Clear date and time"
+										onclick={() => (occurredAt = '')}
+										class="h-9 rounded-md border border-zinc-700 px-3 font-semibold text-zinc-300 hover:border-zinc-500"
+									>
+										X
+									</button>
+								</div>
+							</td>
+							<td data-label="Fuel" class="px-3 py-3">
+								<label class="sr-only" for="create-fuel-type">Fuel type</label>
+								<select
+									id="create-fuel-type"
+									name="fuelType"
+									form="create-refuel"
+									class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
+								>
+									<option value="lpg">LPG</option>
+									<option value="benzine">Benzine</option>
+								</select>
+							</td>
+							<td data-label="Price" class="px-3 py-3">
+								<div class="grid min-w-0 grid-cols-[minmax(6rem,1fr)_5rem] gap-2 md:min-w-52">
+									<div>
+										<label class="sr-only" for="create-fuel-price">Price</label>
+										<input
+											id="create-fuel-price"
+											name="fuelPrice"
+											form="create-refuel"
+											inputmode="decimal"
+											placeholder="Optional"
+											class="w-full border px-2 py-1.5"
+										/>
+									</div>
+									<div>
+										<label class="sr-only" for="create-currency">Currency</label>
+										<select
+											id="create-currency"
+											name="currency"
+											form="create-refuel"
+											class="w-full border px-2 py-1.5"
+										>
+											<option value="RON">RON</option>
+											<option value="EUR">EUR</option>
+											<option value="UAH">UAH</option>
+										</select>
+									</div>
+								</div>
+							</td>
+							<td data-label="Volume" class="px-3 py-3">
+								<label class="sr-only" for="create-volume">Volume in litres</label>
+								<input
+									id="create-volume"
+									name="volume"
+									form="create-refuel"
+									required
+									inputmode="decimal"
+									placeholder="0.00 L"
+									class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
+								/>
+							</td>
+							<td data-label="Mileage" class="px-3 py-3">
+								<label class="sr-only" for="create-mileage">Mileage</label>
+								<input
+									id="create-mileage"
+									name="mileage"
+									form="create-refuel"
+									type="number"
+									required
+									min={data.minimumMileage ?? '0'}
+									step="any"
+									inputmode="decimal"
+									placeholder={data.minimumMileage ?? '123456'}
+									class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
+								/>
+								{#if data.minimumMileage}
+									<p class="mt-1 text-xs text-zinc-400">min {data.minimumMileage} mi</p>
+								{/if}
+							</td>
+							<td data-actions="true" class="px-3 py-3 text-right">
+								<form id="create-refuel" method="POST" action="?/createRefuel">
+									<button
+										type="submit"
+										class="h-9 whitespace-nowrap rounded-md bg-emerald-500 px-3 font-semibold !text-white hover:bg-emerald-600"
+									>
+										Add refuel
+									</button>
+								</form>
+							</td>
 						</tr>
-					</thead>
-					<tbody class="divide-y divide-zinc-800">
+						{#if form?.action === 'createRefuel' && form.error}
+							<tr>
+								<td colspan="6" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
+									{form.error}
+								</td>
+							</tr>
+						{/if}
+					{/if}
+					{#if data.refuels.length === 0}
+						<tr>
+							<td colspan="6" class="px-5 py-8 text-center text-sm text-zinc-400">
+								No refuels recorded yet.
+							</td>
+						</tr>
+					{:else}
 						{#each data.refuels as refuel}
 							{#if editingRefuelId === refuel.id}
-								<tr class="bg-zinc-950/30 align-top">
-									<td class="px-3 py-3">
+								<tr class="form-row bg-zinc-950/30 align-top">
+									<td data-label="Date & time" class="px-3 py-3">
 										<label class="sr-only" for={`edit-occurred-at-${refuel.id}`}>
 											Date and time
 										</label>
@@ -225,24 +270,24 @@
 											type="datetime-local"
 											required
 											bind:value={editingOccurredAt}
-											class="w-full min-w-44 border px-2 py-1.5"
+											class="w-full min-w-0 border px-2 py-1.5 md:min-w-44"
 										/>
 									</td>
-									<td class="px-3 py-3">
+									<td data-label="Fuel" class="px-3 py-3">
 										<label class="sr-only" for={`edit-fuel-${refuel.id}`}>Fuel type</label>
 										<select
 											id={`edit-fuel-${refuel.id}`}
 											name="fuelType"
 											form={editFormId(refuel.id)}
 											value={editValue(refuel, 'fuelType')}
-											class="w-full min-w-28 border px-2 py-1.5"
+											class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
 										>
 											<option value="benzine">Benzine</option>
 											<option value="lpg">LPG</option>
 										</select>
 									</td>
-									<td class="px-3 py-3">
-										<div class="grid min-w-52 grid-cols-[minmax(6rem,1fr)_5rem] gap-2">
+									<td data-label="Price" class="px-3 py-3">
+										<div class="grid min-w-0 grid-cols-[minmax(6rem,1fr)_5rem] gap-2 md:min-w-52">
 											<div>
 												<label class="sr-only" for={`edit-price-${refuel.id}`}>Price</label>
 												<input
@@ -271,7 +316,20 @@
 											</div>
 										</div>
 									</td>
-									<td class="px-3 py-3">
+									<td data-label="Volume" class="px-3 py-3">
+										<label class="sr-only" for={`edit-volume-${refuel.id}`}>Volume in litres</label>
+										<input
+											id={`edit-volume-${refuel.id}`}
+											name="volume"
+											form={editFormId(refuel.id)}
+											required={refuel.volume !== null}
+											inputmode="decimal"
+											value={editValue(refuel, 'volume')}
+											placeholder={refuel.volume === null ? 'Unknown' : '0.00 L'}
+											class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
+										/>
+									</td>
+									<td data-label="Mileage" class="px-3 py-3">
 										<label class="sr-only" for={`edit-mileage-${refuel.id}`}>Mileage</label>
 										<input
 											id={`edit-mileage-${refuel.id}`}
@@ -284,7 +342,7 @@
 											step="any"
 											inputmode="decimal"
 											value={editValue(refuel, 'mileage')}
-											class="w-full min-w-28 border px-2 py-1.5"
+											class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
 										/>
 										{#if editingMileageBounds.minimum || editingMileageBounds.maximum}
 											<p class="mt-1 text-xs text-zinc-400">
@@ -292,7 +350,7 @@
 											</p>
 										{/if}
 									</td>
-									<td class="px-3 py-3 text-right">
+									<td data-actions="true" class="px-3 py-3 text-right">
 										<form
 											id={editFormId(refuel.id)}
 											method="POST"
@@ -318,20 +376,25 @@
 								</tr>
 								{#if showUpdateFailure && updateFailure?.refuelId === refuel.id}
 									<tr>
-										<td colspan="5" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
+										<td colspan="6" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
 											{updateFailure.error}
 										</td>
 									</tr>
 								{/if}
 							{:else}
 								<tr>
-									<td class="px-5 py-3 text-zinc-300">{displayDateTime(refuel.occurredAt)}</td>
-									<td class="px-5 py-3 uppercase">{refuel.fuelType}</td>
-									<td class="px-5 py-3 font-mono">
+									<td data-label="Date & time" class="px-5 py-3 text-zinc-300">
+										{displayDateTime(refuel.occurredAt)}
+									</td>
+									<td data-label="Fuel" class="px-5 py-3 uppercase">{refuel.fuelType}</td>
+									<td data-label="Price" class="px-5 py-3 font-mono">
 										{refuel.fuelPrice ? `${refuel.fuelPrice} ${refuel.currency}` : '—'}
 									</td>
-									<td class="px-5 py-3 font-mono">{refuel.mileage}</td>
-									<td class="px-5 py-3 text-right">
+									<td data-label="Volume" class="px-5 py-3 font-mono">
+										{refuel.volume ? `${refuel.volume} L` : '—'}
+									</td>
+									<td data-label="Mileage" class="px-5 py-3 font-mono">{refuel.mileage}</td>
+									<td data-actions="true" class="px-5 py-3 text-right">
 										<button
 											type="button"
 											onclick={() => startEditing(refuel)}
@@ -343,9 +406,65 @@
 								</tr>
 							{/if}
 						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
+					{/if}
+				</tbody>
+			</table>
+		</div>
 	</section>
 </AppPage>
+
+<style>
+	@media (max-width: 1149px) {
+		.refuel-table,
+		.refuel-table tbody {
+			display: block;
+			min-width: 0;
+			width: 100%;
+		}
+
+		.refuel-table thead {
+			display: none;
+		}
+
+		.refuel-table tbody {
+			display: flex;
+			flex-direction: column;
+		}
+
+		.refuel-table tbody > tr {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.75rem;
+			padding: 0.75rem;
+		}
+
+		.refuel-table tbody > tr > td {
+			display: flex;
+			min-width: 0;
+			flex: 1 1 calc(50% - 0.375rem);
+			flex-direction: column;
+			padding: 0;
+			text-align: left;
+		}
+
+		.refuel-table tbody > tr.form-row > td[data-label],
+		.refuel-table tbody > tr > td[data-actions],
+		.refuel-table tbody > tr > td[colspan] {
+			flex-basis: 100%;
+		}
+
+		.refuel-table tbody > tr > td[data-actions] {
+			align-items: flex-end;
+		}
+
+		.refuel-table tbody > tr > td[colspan] {
+			padding: 0.625rem 0.75rem;
+		}
+	}
+
+	@media (min-width: 1150px) {
+		.refuel-table {
+			min-width: 67rem;
+		}
+	}
+</style>

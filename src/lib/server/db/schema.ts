@@ -418,6 +418,7 @@ export const refuels = sqliteTable(
 			.references(() => cars.id, { onDelete: 'cascade' }),
 		fuelType: text('fuel_type', { enum: ['lpg', 'benzine'] }).notNull(),
 		fuelPrice: text('fuel_price'),
+		volume: text('volume'),
 		currency: text('currency', { enum: ['EUR', 'UAH', 'RON'] }).notNull(),
 		occurredAt: text('occurred_at').notNull(),
 		mileage: text('mileage').notNull(),
