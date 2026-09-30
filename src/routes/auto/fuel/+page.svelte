@@ -23,6 +23,11 @@
 	let editingOccurredAt = $state(initialFailedUpdate?.values.occurredAt ?? '')
 	let showUpdateFailure = $state(initialFailedUpdate !== null)
 
+	const mileageBounds = $derived(
+		occurredAt
+			? getMileageBounds(data.refuels, occurredAt)
+			: { minimum: null, maximum: null }
+	)
 	const editingMileageBounds = $derived(
 		editingRefuelId === null || !editingOccurredAt
 			? { minimum: null, maximum: null }
@@ -119,7 +124,7 @@
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
 		<div class="border-b border-zinc-800 px-5 py-4"><h2>Refuel history</h2></div>
-		<div>
+		<div class="overflow-x-auto">
 			<table class="refuel-table w-full text-left text-sm">
 				<thead class="bg-zinc-800/70 text-zinc-300">
 					<tr>
@@ -128,6 +133,18 @@
 						<th class="px-5 py-3 font-medium">Price</th>
 						<th class="px-5 py-3 font-medium">Volume</th>
 						<th class="px-5 py-3 font-medium">Mileage</th>
+						<th
+							class="px-5 py-3 font-medium"
+							title="Miles since the previous refuel of the same fuel type"
+						>
+							Distance since refuel
+						</th>
+						<th
+							class="px-5 py-3 font-medium"
+							title="Current refuel volume divided by the distance since the previous refuel of the same fuel type, converted to kilometers, times 100"
+						>
+							Consumption <span class="whitespace-nowrap">(L/100 km)</span>
+						</th>
 						<th class="px-5 py-3 text-right font-medium">
 							<span class="sr-only">Actions</span>
 						</th>
@@ -220,16 +237,20 @@
 									form="create-refuel"
 									type="number"
 									required
-									min={data.minimumMileage ?? '0'}
+									min={mileageBounds.minimum ?? '0'}
+									max={mileageBounds.maximum ?? undefined}
 									step="any"
 									inputmode="decimal"
-									placeholder={data.minimumMileage ?? '123456'}
+									placeholder={mileageBounds.minimum ?? mileageBounds.maximum ?? '123456'}
 									class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
 								/>
-								{#if data.minimumMileage}
-									<p class="mt-1 text-xs text-zinc-400">min {data.minimumMileage} mi</p>
+								{#if mileageBounds.minimum || mileageBounds.maximum}
+									<p class="mt-1 text-xs text-zinc-400">
+										{mileageBounds.minimum ?? '0'}–{mileageBounds.maximum ?? '∞'} mi
+									</p>
 								{/if}
 							</td>
+							<td colspan="2" data-calculated="true" aria-label="Calculated after saving"></td>
 							<td data-actions="true" class="px-3 py-3 text-right">
 								<form id="create-refuel" method="POST" action="?/createRefuel">
 									<button
@@ -243,7 +264,7 @@
 						</tr>
 						{#if form?.action === 'createRefuel' && form.error}
 							<tr>
-								<td colspan="6" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
+								<td colspan="8" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
 									{form.error}
 								</td>
 							</tr>
@@ -251,7 +272,7 @@
 					{/if}
 					{#if data.refuels.length === 0}
 						<tr>
-							<td colspan="6" class="px-5 py-8 text-center text-sm text-zinc-400">
+							<td colspan="8" class="px-5 py-8 text-center text-sm text-zinc-400">
 								No refuels recorded yet.
 							</td>
 						</tr>
@@ -350,6 +371,7 @@
 											</p>
 										{/if}
 									</td>
+									<td colspan="2" data-calculated="true" aria-label="Calculated after saving"></td>
 									<td data-actions="true" class="px-3 py-3 text-right">
 										<form
 											id={editFormId(refuel.id)}
@@ -376,7 +398,7 @@
 								</tr>
 								{#if showUpdateFailure && updateFailure?.refuelId === refuel.id}
 									<tr>
-										<td colspan="6" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
+										<td colspan="8" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
 											{updateFailure.error}
 										</td>
 									</tr>
@@ -394,6 +416,12 @@
 										{refuel.volume ? `${refuel.volume} L` : '—'}
 									</td>
 									<td data-label="Mileage" class="px-5 py-3 font-mono">{refuel.mileage}</td>
+									<td data-label="Distance since refuel" class="px-5 py-3 font-mono">
+										{refuel.distanceMiles !== null ? `${refuel.distanceMiles} mi` : '—'}
+									</td>
+									<td data-label="Consumption (L/100 km)" class="px-5 py-3 font-mono">
+										{refuel.litersPer100Km ?? '—'}
+									</td>
 									<td data-actions="true" class="px-5 py-3 text-right">
 										<button
 											type="button"
@@ -457,6 +485,19 @@
 			align-items: flex-end;
 		}
 
+		.refuel-table tbody > tr > td[data-calculated] {
+			display: none;
+		}
+
+		.refuel-table tbody > tr:not(.form-row) > td[data-label]::before {
+			content: attr(data-label);
+			margin-bottom: 0.25rem;
+			font-family: var(--font-sans);
+			font-size: 0.75rem;
+			color: var(--color-zinc-400);
+			text-transform: none;
+		}
+
 		.refuel-table tbody > tr > td[colspan] {
 			padding: 0.625rem 0.75rem;
 		}
@@ -464,7 +505,21 @@
 
 	@media (min-width: 1150px) {
 		.refuel-table {
-			min-width: 67rem;
+			min-width: 82rem;
+		}
+
+		.refuel-table th:last-child,
+		.refuel-table td[data-actions] {
+			position: sticky;
+			right: 0;
+			z-index: 1;
+			background-color: var(--app-surface-solid);
+			box-shadow: -1px 0 0 var(--app-border);
+		}
+
+		.refuel-table thead,
+		.refuel-table th:last-child {
+			background-color: #f4f3ef;
 		}
 	}
 </style>

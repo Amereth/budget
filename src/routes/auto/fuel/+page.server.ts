@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { and, desc, eq } from 'drizzle-orm';
 
 import { toAmount } from '$lib/amount';
-import { getMaximumMileage, getMileageBounds } from '$lib/refuel';
+import { getMileageBounds, withRefuelStatistics } from '$lib/refuel';
 import { db } from '$lib/server/db';
 import { cars, refuels } from '$lib/server/db/schema';
 
@@ -40,8 +40,7 @@ export const load: PageServerLoad = () => {
 
 	return {
 		car,
-		refuels: refuelRows,
-		minimumMileage: getMaximumMileage(refuelRows.map((refuel) => refuel.mileage))
+		refuels: withRefuelStatistics(refuelRows)
 	};
 };
 
@@ -90,24 +89,31 @@ export const actions: Actions = {
 			});
 		}
 
-		const previousMileage = getMaximumMileage(
-			db
-				.select({ mileage: refuels.mileage })
-				.from(refuels)
-				.where(eq(refuels.carId, car.id))
-				.all()
-				.map((refuel) => refuel.mileage)
-		);
-		if (previousMileage !== null && toAmount(mileage).isLessThan(previousMileage)) {
-			return fail(400, {
-				action: 'createRefuel' as const,
-				error: `Mileage cannot be lower than the previous value of ${previousMileage}.`
-			});
-		}
 		if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(occurredAt)) {
 			return fail(400, {
 				action: 'createRefuel' as const,
 				error: 'Choose a valid date and time.'
+			});
+		}
+
+		const mileageBounds = getMileageBounds(
+			db
+				.select({ id: refuels.id, occurredAt: refuels.occurredAt, mileage: refuels.mileage })
+				.from(refuels)
+				.where(eq(refuels.carId, car.id))
+				.all(),
+			occurredAt
+		);
+		if (mileageBounds.minimum !== null && toAmount(mileage).isLessThan(mileageBounds.minimum)) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: `Mileage cannot be lower than the previous value of ${mileageBounds.minimum}.`
+			});
+		}
+		if (mileageBounds.maximum !== null && toAmount(mileage).isGreaterThan(mileageBounds.maximum)) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: `Mileage cannot be higher than the following value of ${mileageBounds.maximum}.`
 			});
 		}
 
