@@ -19,9 +19,15 @@
 	const initialFailedUpdate = (() => getUpdateFailure(form))()
 	const updateFailure = $derived(getUpdateFailure(form))
 	let occurredAt = $state('')
+	let fuelType = $state('lpg')
 	let editingRefuelId = $state<number | null>(initialFailedUpdate?.refuelId ?? null)
 	let editingOccurredAt = $state(initialFailedUpdate?.values.occurredAt ?? '')
+	let editingFuelType = $state(initialFailedUpdate?.values.fuelType ?? '')
 	let showUpdateFailure = $state(initialFailedUpdate !== null)
+
+	const lpgMinimumDateTime = $derived(
+		data.car?.lpgInstalledOn ? `${data.car.lpgInstalledOn}T00:00` : undefined
+	)
 
 	const mileageBounds = $derived(
 		occurredAt
@@ -49,12 +55,14 @@
 		showUpdateFailure = false
 		editingRefuelId = refuel.id
 		editingOccurredAt = refuel.occurredAt
+		editingFuelType = refuel.fuelType
 	}
 
 	function stopEditing() {
 		showUpdateFailure = false
 		editingRefuelId = null
 		editingOccurredAt = ''
+		editingFuelType = ''
 	}
 
 	function editFormId(refuelId: number) {
@@ -134,7 +142,9 @@
 				</p>
 			{/if}
 
-			<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+			<div
+				class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[17rem_minmax(0,1fr)_11rem_repeat(2,minmax(0,1fr))_auto] lg:gap-3"
+			>
 				<div class="min-w-0">
 					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-occurred-at">
 						Date and time
@@ -144,6 +154,7 @@
 							id="create-occurred-at"
 							name="occurredAt"
 							type="datetime-local"
+							min={fuelType === 'lpg' ? lpgMinimumDateTime : undefined}
 							bind:value={occurredAt}
 							class="w-full min-w-0 border px-3 py-2"
 						/>
@@ -162,7 +173,7 @@
 					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-type">
 						Fuel type
 					</label>
-					<select id="create-fuel-type" name="fuelType" class="w-full min-w-0 border px-3 py-2">
+					<select id="create-fuel-type" name="fuelType" bind:value={fuelType} class="w-full min-w-0 border px-3 py-2">
 						<option value="lpg">LPG</option>
 						<option value="benzine">Benzine</option>
 					</select>
@@ -238,6 +249,54 @@
 		</form>
 	{/if}
 
+	{#if data.car}
+		<section
+			aria-labelledby="consumption-summary-title"
+			class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
+		>
+			<div class="border-b border-zinc-800 px-5 py-4">
+				<h2 id="consumption-summary-title">Average fuel consumption</h2>
+				<p class="mt-1 text-sm text-zinc-400">Litres per 100 km, by refuel year and fuel type.</p>
+			</div>
+			<table class="w-full text-left text-sm" aria-labelledby="consumption-summary-title">
+				<thead class="bg-zinc-800/70 text-zinc-300">
+					<tr>
+						<th scope="col" class="px-3 py-3 font-medium">Year</th>
+						<th scope="col" class="px-3 py-3 text-right font-medium">LPG</th>
+						<th scope="col" class="px-3 py-3 text-right font-medium">Benzine</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-zinc-800">
+					<tr class="bg-zinc-950/30 font-semibold">
+						<th scope="row" class="px-3 py-3">All time</th>
+						<td class="px-3 py-3 text-right font-mono">{data.consumptionSummary.allTime.lpg ?? '—'}</td>
+						<td class="px-3 py-3 text-right font-mono">{data.consumptionSummary.allTime.benzine ?? '—'}</td>
+					</tr>
+					{#each data.consumptionSummary.years as { year, averages } (year)}
+						<tr>
+							<th scope="row" class="px-3 py-3 font-medium">{year}</th>
+							<td class="px-3 py-3 text-right font-mono">{averages.lpg ?? '—'}</td>
+							<td class="px-3 py-3 text-right font-mono">{averages.benzine ?? '—'}</td>
+						</tr>
+					{:else}
+						<tr>
+							<td colspan="3" class="px-3 py-6 text-center text-zinc-400">No refuels recorded yet.</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			<p class="border-t border-zinc-800 px-5 py-3 text-xs text-zinc-400">
+				Averages use total fuel and distance for refuels with a recorded volume and positive distance
+				since the previous refuel of the same fuel type. Intervals count toward the year they end.
+				{#if data.car.lpgInstalledOn}
+					LPG calculations start with the first refuel on or after {data.car.lpgInstalledOn};
+					that refuel establishes the mileage baseline.
+				{/if}
+				— means there is not enough data.
+			</p>
+		</section>
+	{/if}
+
 	<section
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
@@ -289,6 +348,7 @@
 											form={editFormId(refuel.id)}
 											type="datetime-local"
 											required
+											min={editingFuelType === 'lpg' ? lpgMinimumDateTime : undefined}
 											bind:value={editingOccurredAt}
 											class="w-full min-w-0 border px-2 py-1.5 md:min-w-44"
 										/>
@@ -299,7 +359,7 @@
 											id={`edit-fuel-${refuel.id}`}
 											name="fuelType"
 											form={editFormId(refuel.id)}
-											value={editValue(refuel, 'fuelType')}
+											bind:value={editingFuelType}
 											class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
 										>
 											<option value="benzine">Benzine</option>

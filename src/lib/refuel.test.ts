@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { getMileageBounds, withRefuelStatistics } from './refuel';
+import { getMileageBounds, getRefuelConsumptionSummary, withRefuelStatistics } from './refuel';
 
 describe('refuel mileage helpers', () => {
 	const history = [
@@ -146,5 +146,174 @@ describe('refuel statistics', () => {
 
 	test('handles empty history', () => {
 		expect(withRefuelStatistics([])).toEqual([]);
+	});
+
+	test('starts LPG intervals on the installation date while retaining benzine history', () => {
+		const rows = [
+			{ id: 6, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1400', volume: '10' },
+			{ id: 5, occurredAt: '2025-01-01T10:00', fuelType: 'benzine', mileage: '1350', volume: '20' },
+			{ id: 4, occurredAt: '2025-01-01T00:00', fuelType: 'lpg', mileage: '1300', volume: '40' },
+			{ id: 3, occurredAt: '2024-12-31T23:59', fuelType: 'lpg', mileage: '1200', volume: '30' },
+			{ id: 2, occurredAt: '2024-12-15T10:00', fuelType: 'lpg', mileage: '1100', volume: '40' },
+			{ id: 1, occurredAt: '2024-12-01T10:00', fuelType: 'benzine', mileage: '1000', volume: '20' }
+		];
+
+		expect(withRefuelStatistics(rows, '2025-01-01')).toEqual([
+			{ ...rows[0], distanceMiles: '100', litersPer100Km: '6.21' },
+			{ ...rows[1], distanceMiles: '350', litersPer100Km: '3.55' },
+			{ ...rows[2], distanceMiles: null, litersPer100Km: null },
+			{ ...rows[3], distanceMiles: null, litersPer100Km: null },
+			{ ...rows[4], distanceMiles: null, litersPer100Km: null },
+			{ ...rows[5], distanceMiles: null, litersPer100Km: null }
+		]);
+	});
+});
+
+describe('refuel consumption summary', () => {
+	function summarize(rows: Parameters<typeof withRefuelStatistics>[0], lpgInstalledOn: string | null = null) {
+		return getRefuelConsumptionSummary(withRefuelStatistics(rows, lpgInstalledOn));
+	}
+
+	test('excludes LPG before installation and intervals that cross installation from both averages', () => {
+		const rows = [
+			{ id: 1, occurredAt: '2024-12-01T10:00', fuelType: 'benzine', mileage: '1000', volume: '20' },
+			{ id: 2, occurredAt: '2024-12-15T10:00', fuelType: 'lpg', mileage: '1100', volume: '40' },
+			{ id: 3, occurredAt: '2024-12-31T23:59', fuelType: 'lpg', mileage: '1200', volume: '30' },
+			{ id: 4, occurredAt: '2025-01-01T00:00', fuelType: 'lpg', mileage: '1300', volume: '40' },
+			{ id: 5, occurredAt: '2025-01-01T10:00', fuelType: 'benzine', mileage: '1350', volume: '20' },
+			{ id: 6, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1400', volume: '10' }
+		];
+
+		expect(summarize(rows, '2025-01-01')).toEqual({
+			years: [
+				{ year: '2025', averages: { lpg: '6.21', benzine: '3.55' } },
+				{ year: '2024', averages: { benzine: null, lpg: null } }
+			],
+			allTime: { benzine: '3.55', lpg: '6.21' }
+		});
+	});
+
+	test('requires two LPG refuels on or after installation and recalculates when the date is changed or cleared', () => {
+		const rows = [
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1100', volume: '30' },
+			{ id: 3, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '1200', volume: '10' }
+		];
+
+		for (const date of ['2025-01-03', '2025-01-04']) {
+			expect(summarize(rows, date)).toEqual({
+				years: [{ year: '2025', averages: { lpg: null } }],
+				allTime: { lpg: null }
+			});
+		}
+		expect(summarize(rows, '2025-01-02').allTime.lpg).toBe('6.21');
+		expect(summarize(rows, null).allTime.lpg).toBe('12.43');
+		expect(summarize(rows, '')).toEqual(summarize(rows));
+	});
+
+	test('does not include the benzine-only period before the first LPG refuel', () => {
+		const rows = [
+			{ id: 1, occurredAt: '2024-01-01T10:00', fuelType: 'benzine', mileage: '1000', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-01T10:00', fuelType: 'benzine', mileage: '10000', volume: '40' },
+			{ id: 3, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '10100', volume: '40' },
+			{ id: 4, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '10200', volume: '10' }
+		];
+
+		expect(summarize(rows, '2025-01-01').allTime.lpg).toBe('6.21');
+		expect(summarize(rows, '2025-01-01').allTime.benzine).toBe(summarize(rows).allTime.benzine);
+		expect(summarize([], '2025-01-01')).toEqual({ years: [], allTime: {} });
+	});
+
+	test('weights yearly and all-time averages by distance, separately for each fuel', () => {
+		const rows = [
+			{ id: 6, occurredAt: '2025-06-01T10:00', fuelType: 'lpg', mileage: '2000', volume: '30' },
+			{ id: 5, occurredAt: '2025-03-01T10:00', fuelType: 'benzine', mileage: '1500', volume: '9' },
+			{ id: 4, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1400', volume: '60' },
+			{ id: 3, occurredAt: '2024-12-31T10:00', fuelType: 'lpg', mileage: '1100', volume: '20' },
+			{ id: 2, occurredAt: '2024-12-15T10:00', fuelType: 'benzine', mileage: '1050', volume: '30' },
+			{ id: 1, occurredAt: '2024-12-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '99' }
+		];
+
+		expect(summarize(rows)).toEqual({
+			years: [
+				{ year: '2025', averages: { lpg: '6.21', benzine: '1.24' } },
+				{ year: '2024', averages: { lpg: '12.43', benzine: null } }
+			],
+			allTime: { lpg: '6.84', benzine: '1.24' }
+		});
+	});
+
+	test('assigns a cross-year interval to the year of its ending refuel', () => {
+		expect(summarize([
+			{ id: 1, occurredAt: '2024-12-31T23:00', fuelType: 'lpg', mileage: '1000', volume: '99' },
+			{ id: 2, occurredAt: '2025-01-01T01:00', fuelType: 'lpg', mileage: '1100', volume: '10' }
+		])).toEqual({
+			years: [
+				{ year: '2025', averages: { lpg: '6.21' } },
+				{ year: '2024', averages: { lpg: null } }
+			],
+			allTime: { lpg: '6.21' }
+		});
+	});
+
+	test('excludes missing volumes and their distances from both averages', () => {
+		expect(summarize([
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1100', volume: '10' },
+			{ id: 3, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '1200', volume: null },
+			{ id: 4, occurredAt: '2025-01-04T10:00', fuelType: 'lpg', mileage: '1300', volume: '20' }
+		])).toEqual({
+			years: [{ year: '2025', averages: { lpg: '9.32' } }],
+			allTime: { lpg: '9.32' }
+		});
+	});
+
+	test.each([
+		{ mileage: '1000', volume: '10' },
+		{ mileage: '900', volume: '10' },
+		{ mileage: '1100', volume: null },
+		{ mileage: '1100', volume: '0' },
+		{ mileage: '1100', volume: '-10' }
+	])('shows unavailable averages for unusable intervals: %j', ({ mileage, volume }) => {
+		expect(summarize([
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage, volume }
+		])).toEqual({
+			years: [{ year: '2025', averages: { lpg: null } }],
+			allTime: { lpg: null }
+		});
+	});
+
+	test('retains exact decimal distances and rounds only the final average', () => {
+		expect(summarize([
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '9007199254740993.1', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '9007199254740993.2', volume: '0.001' },
+			{ id: 3, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '9007199254740993.4', volume: '0.004' }
+		])).toEqual({
+			years: [{ year: '2025', averages: { lpg: '1.04' } }],
+			allTime: { lpg: '1.04' }
+		});
+	});
+
+	test('recalculates the summary after historical insertions and edits', () => {
+		const rows = [
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '1200', volume: '10' }
+		];
+		const historical = { id: 3, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1100', volume: '10' };
+
+		expect(summarize(rows).allTime.lpg).toBe('3.11');
+		expect(summarize([...rows, historical]).allTime.lpg).toBe('6.21');
+		expect(summarize([...rows, { ...historical, volume: '20' }]).allTime.lpg).toBe('9.32');
+	});
+
+	test('handles empty history and a first refuel without reporting zero consumption', () => {
+		expect(summarize([])).toEqual({ years: [], allTime: {} });
+		expect(summarize([
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' }
+		])).toEqual({
+			years: [{ year: '2025', averages: { lpg: null } }],
+			allTime: { lpg: null }
+		});
 	});
 });

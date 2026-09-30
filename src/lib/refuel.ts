@@ -1,4 +1,4 @@
-import { toAmount } from './amount';
+import { toAmount, type Amount } from './amount';
 
 export type RefuelMileageRecord = {
 	id: number;
@@ -17,7 +17,10 @@ type RefuelStatistics = {
 };
 
 // Rows must belong to the same car. Preserve their display order while comparing chronologically.
-export function withRefuelStatistics<T extends RefuelConsumptionRecord>(rows: T[]) {
+export function withRefuelStatistics<T extends RefuelConsumptionRecord>(
+	rows: T[],
+	lpgInstalledOn: string | null = null
+) {
 	const previousByFuel = new Map<string, T>();
 	const statisticsById = new Map<number, RefuelStatistics>();
 	const chronologicalRows = [...rows].sort((first, second) => {
@@ -25,6 +28,12 @@ export function withRefuelStatistics<T extends RefuelConsumptionRecord>(rows: T[
 	});
 
 	for (const row of chronologicalRows) {
+		// An LPG interval needs both refuels on or after installation; a date alone has no mileage.
+		if (row.fuelType === 'lpg' && lpgInstalledOn && row.occurredAt.slice(0, 10) < lpgInstalledOn) {
+			statisticsById.set(row.id, { distanceMiles: null, litersPer100Km: null });
+			continue;
+		}
+
 		const previous = previousByFuel.get(row.fuelType);
 		const distance = previous ? toAmount(row.mileage).minus(previous.mileage) : null;
 		const volume = row.volume === null ? null : toAmount(row.volume);
@@ -42,6 +51,52 @@ export function withRefuelStatistics<T extends RefuelConsumptionRecord>(rows: T[
 	}
 
 	return rows.map((row) => ({ ...row, ...statisticsById.get(row.id)! }));
+}
+
+type ConsumptionTotals = Map<string, { volume: Amount; distanceMiles: Amount }>;
+
+function consumptionAverages(totals: ConsumptionTotals): Record<string, string | null> {
+	return Object.fromEntries(
+		[...totals].map(([fuelType, { volume, distanceMiles }]) => [
+			fuelType,
+			distanceMiles.isGreaterThan(0)
+				? volume.times(100).dividedBy(distanceMiles.times('1.609344')).toFixed(2)
+				: null
+		])
+	);
+}
+
+// Use exact volumes and distances, not the rounded per-refuel consumption values.
+export function getRefuelConsumptionSummary(rows: (RefuelConsumptionRecord & RefuelStatistics)[]) {
+	const totalsByYear = new Map<string, ConsumptionTotals>();
+	const allTime: ConsumptionTotals = new Map();
+
+	for (const row of rows) {
+		const year = row.occurredAt.slice(0, 4);
+		const yearTotals: ConsumptionTotals = totalsByYear.get(year) ?? new Map();
+		totalsByYear.set(year, yearTotals);
+		const volume = row.volume === null ? null : toAmount(row.volume);
+		const distance = row.distanceMiles === null ? null : toAmount(row.distanceMiles);
+
+		for (const totals of [yearTotals, allTime]) {
+			const fuel = totals.get(row.fuelType) ?? {
+				volume: toAmount('0'),
+				distanceMiles: toAmount('0')
+			};
+			totals.set(row.fuelType, fuel);
+			if (volume?.isFinite() && volume.isGreaterThan(0) && distance?.isFinite() && distance.isGreaterThan(0)) {
+				fuel.volume = fuel.volume.plus(volume);
+				fuel.distanceMiles = fuel.distanceMiles.plus(distance);
+			}
+		}
+	}
+
+	return {
+		years: [...totalsByYear]
+			.sort(([first], [second]) => second.localeCompare(first))
+			.map(([year, totals]) => ({ year, averages: consumptionAverages(totals) })),
+		allTime: consumptionAverages(allTime)
+	};
 }
 
 export function getMileageBounds(

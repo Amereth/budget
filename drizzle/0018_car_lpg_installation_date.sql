@@ -1,0 +1,1 @@
+ALTER TABLE `car` ADD `lpg_installed_on` text;

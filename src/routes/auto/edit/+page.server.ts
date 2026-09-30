@@ -23,6 +23,12 @@ function parseInsuranceType(value: string): InsuranceType | null {
 	return insuranceTypes.find((type) => type === value) ?? null;
 }
 
+function isValidDate(value: string) {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+	const date = new Date(`${value}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export const load: PageServerLoad = () => {
 	const car = getDefaultCar();
 	const insuranceRows = car
@@ -44,6 +50,7 @@ export const actions: Actions = {
 		const year = Number(textValue(data, 'year'));
 		const vin = textValue(data, 'vin').toUpperCase();
 		const registrationNumber = textValue(data, 'registrationNumber').toUpperCase();
+		const lpgInstalledOn = textValue(data, 'lpgInstalledOn');
 		const maximumYear = new Date().getFullYear() + 1;
 
 		if (!model) return fail(400, { action: 'car', error: 'Model is required.' });
@@ -57,6 +64,9 @@ export const actions: Actions = {
 		if (!registrationNumber) {
 			return fail(400, { action: 'car', error: 'Registration number is required.' });
 		}
+		if (lpgInstalledOn && !isValidDate(lpgInstalledOn)) {
+			return fail(400, { action: 'car', error: 'Choose a valid LPG installation date.' });
+		}
 
 		const car = getDefaultCar();
 		const values = {
@@ -64,6 +74,7 @@ export const actions: Actions = {
 			year,
 			vin,
 			registrationNumber,
+			lpgInstalledOn: lpgInstalledOn || null,
 			updatedAt: new Date().toISOString()
 		};
 

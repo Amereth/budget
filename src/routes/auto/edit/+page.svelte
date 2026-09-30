@@ -88,6 +88,25 @@
 						class="w-full border px-3 py-2 uppercase"
 					/>
 				</label>
+				<div class="grid gap-2">
+					<label for="lpg-installed-on" class="text-sm font-medium text-zinc-200">
+						LPG installation date (optional)
+					</label>
+					<input
+						id="lpg-installed-on"
+						name="lpgInstalledOn"
+						type="date"
+						min="0001-01-01"
+						max="9999-12-31"
+						value={data.car?.lpgInstalledOn ?? ''}
+						aria-describedby="lpg-installed-on-help"
+						class="w-full min-w-0 border px-3 py-2"
+					/>
+					<p id="lpg-installed-on-help" class="text-xs text-zinc-400">
+						LPG averages start with the first refuel on or after this date. Leave blank to use all
+						recorded LPG refuels.
+					</p>
+				</div>
 			</div>
 
 			<button

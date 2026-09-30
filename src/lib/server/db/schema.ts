@@ -366,6 +366,7 @@ export const cars = sqliteTable(
 		year: integer('year').notNull(),
 		vin: text('vin'),
 		registrationNumber: text('registration_number'),
+		lpgInstalledOn: text('lpg_installed_on'),
 		isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
 		createdAt: text('created_at')
 			.notNull()

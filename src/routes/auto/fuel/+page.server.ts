@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { and, desc, eq } from 'drizzle-orm';
 
 import { toAmount } from '$lib/amount';
-import { getMileageBounds, withRefuelStatistics } from '$lib/refuel';
+import { getMileageBounds, getRefuelConsumptionSummary, withRefuelStatistics } from '$lib/refuel';
 import { db } from '$lib/server/db';
 import { cars, refuels } from '$lib/server/db/schema';
 
@@ -37,10 +37,12 @@ export const load: PageServerLoad = () => {
 				.orderBy(desc(refuels.occurredAt), desc(refuels.id))
 				.all()
 		: [];
+	const refuelHistory = withRefuelStatistics(refuelRows, car?.lpgInstalledOn);
 
 	return {
 		car,
-		refuels: withRefuelStatistics(refuelRows)
+		refuels: refuelHistory,
+		consumptionSummary: getRefuelConsumptionSummary(refuelHistory)
 	};
 };
 
@@ -93,6 +95,12 @@ export const actions: Actions = {
 			return fail(400, {
 				action: 'createRefuel' as const,
 				error: 'Choose a valid date and time.'
+			});
+		}
+		if (fuelTypeValue === 'lpg' && car.lpgInstalledOn && occurredAt.slice(0, 10) < car.lpgInstalledOn) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: `LPG refuels cannot be dated before the installation date (${car.lpgInstalledOn}).`
 			});
 		}
 
@@ -188,6 +196,9 @@ export const actions: Actions = {
 		}
 		if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.occurredAt)) {
 			return failUpdate(400, 'Choose a valid date and time.');
+		}
+		if (values.fuelType === 'lpg' && car.lpgInstalledOn && values.occurredAt.slice(0, 10) < car.lpgInstalledOn) {
+			return failUpdate(400, `LPG refuels cannot be dated before the installation date (${car.lpgInstalledOn}).`);
 		}
 
 		if (values.mileage !== existing.mileage || values.occurredAt !== existing.occurredAt) {
