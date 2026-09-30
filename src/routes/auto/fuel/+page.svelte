@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { enhance } from '$app/forms'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import { getMileageBounds } from '$lib/refuel'
+	import { Pencil, Trash2 } from 'lucide-svelte'
 	import { onMount } from 'svelte'
 
 	import type { ActionData, PageData } from './$types'
@@ -24,6 +26,21 @@
 	let editingOccurredAt = $state(initialFailedUpdate?.values.occurredAt ?? '')
 	let editingFuelType = $state(initialFailedUpdate?.values.fuelType ?? '')
 	let showUpdateFailure = $state(initialFailedUpdate !== null)
+	let deletingRefuelId = $state<number | null>(null)
+	let bulkDialog: HTMLDialogElement | undefined = $state()
+	let bulkJson = $state('')
+	let bulkError = $state('')
+	let bulkPending = $state(false)
+	const bulkExample = JSON.stringify([
+		{
+			fuelType: 'lpg',
+			occurredAt: '2026-09-30T12:00',
+			volume: '35.5',
+			mileage: '123456',
+			fuelPrice: '3.45',
+			currency: 'RON'
+		}
+	], null, 2)
 
 	const lpgMinimumDateTime = $derived(
 		data.car?.lpgInstalledOn ? `${data.car.lpgInstalledOn}T00:00` : undefined
@@ -134,7 +151,26 @@
 			aria-labelledby="add-refuel-title"
 			class="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
 		>
-			<h2 id="add-refuel-title">Add refuel</h2>
+			<div class="flex items-center justify-between gap-3">
+				<h2 id="add-refuel-title">Add refuel</h2>
+				<button
+					type="button"
+					aria-haspopup="dialog"
+					onclick={() => {
+						bulkError = ''
+						bulkDialog?.showModal()
+					}}
+					class="rounded-md border border-zinc-700 px-3 py-2 text-sm font-semibold text-zinc-200 transition hover:border-emerald-400 hover:text-emerald-200"
+				>
+					Add in bulk
+				</button>
+			</div>
+
+			{#if form?.action === 'bulkCreateRefuels' && form.success}
+				<p role="status" class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-700">
+					{form.success}
+				</p>
+			{/if}
 
 			{#if form?.action === 'createRefuel' && form.error}
 				<p role="alert" class="mt-4 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -247,6 +283,98 @@
 				</div>
 			</div>
 		</form>
+
+		<dialog
+			bind:this={bulkDialog}
+			aria-labelledby="bulk-refuels-title"
+			aria-describedby="bulk-refuels-description"
+			oncancel={(event) => {
+				if (bulkPending) event.preventDefault()
+			}}
+			class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-lg border border-zinc-800 bg-[var(--app-surface-solid)] p-0 text-zinc-100 shadow-xl backdrop:bg-black/50"
+		>
+			<form
+				method="POST"
+				action="?/bulkCreateRefuels"
+				class="p-5"
+				use:enhance={({ cancel }) => {
+					if (bulkPending) {
+						cancel()
+						return
+					}
+					bulkPending = true
+					bulkError = ''
+					return async ({ result, update }) => {
+						try {
+							if (result.type === 'failure') {
+								bulkError = typeof result.data?.error === 'string'
+									? result.data.error : 'The import failed. No refuels were added.'
+								return
+							}
+							if (result.type === 'error') {
+								bulkError = 'Could not confirm the import. Check the refuel history before retrying.'
+								return
+							}
+							if (result.type === 'success') {
+								bulkJson = ''
+								bulkDialog?.close()
+							}
+							await update({ reset: false })
+						} finally {
+							bulkPending = false
+						}
+					}
+				}}
+			>
+				<h2 id="bulk-refuels-title">Add refuels in bulk</h2>
+				<p id="bulk-refuels-description" class="mt-2 text-sm text-zinc-400">
+					Paste a JSON array of refuel objects. All entries are saved together; if one fails,
+					none are added.
+				</p>
+				<p id="bulk-refuels-format" class="mt-3 text-sm text-zinc-400">
+					Required: <code>fuelType</code> (lpg or benzine), <code>occurredAt</code>
+					(YYYY-MM-DDTHH:mm, local time), <code>volume</code> (litres), and <code>mileage</code>
+					(miles). Optional: <code>fuelPrice</code> and <code>currency</code> (RON, EUR, or UAH;
+					defaults to RON). Amounts can be numbers or quoted decimal strings.
+				</p>
+				<label for="bulk-refuels-json" class="mb-2 mt-4 block text-sm font-medium">Refuels JSON</label>
+				<textarea
+					id="bulk-refuels-json"
+					name="json"
+					bind:value={bulkJson}
+					placeholder={bulkExample}
+					required
+					readonly={bulkPending}
+					rows="12"
+					spellcheck="false"
+					aria-describedby={bulkError ? 'bulk-refuels-format bulk-refuels-error' : 'bulk-refuels-format'}
+					aria-invalid={bulkError ? true : undefined}
+					class="w-full resize-y border px-3 py-2 font-mono text-sm"
+				></textarea>
+				{#if bulkError}
+					<p id="bulk-refuels-error" role="alert" class="mt-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+						{bulkError}
+					</p>
+				{/if}
+				<div class="mt-4 flex justify-end gap-2">
+					<button
+						type="button"
+						onclick={() => bulkDialog?.close()}
+						disabled={bulkPending}
+						class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold disabled:opacity-70"
+					>
+						Cancel
+					</button>
+					<button
+						type="submit"
+						disabled={bulkPending || !bulkJson.trim()}
+						class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-70"
+					>
+						{bulkPending ? 'Adding…' : 'Add refuels'}
+					</button>
+				</div>
+			</form>
+		</dialog>
 	{/if}
 
 	{#if data.car}
@@ -301,6 +429,11 @@
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
 		<div class="border-b border-zinc-800 px-5 py-4"><h2>Refuel history</h2></div>
+		{#if form?.action === 'deleteRefuel' && form.error}
+			<p role="alert" class="mx-3 mt-3 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
+				{form.error}
+			</p>
+		{/if}
 		<div class="overflow-x-auto">
 			<table class="refuel-table w-full text-left text-sm">
 				<thead class="bg-zinc-800/70 text-zinc-300">
@@ -482,13 +615,46 @@
 										{refuel.litersPer100Km ?? '—'}
 									</td>
 									<td data-actions="true" class="px-3 py-3 text-right">
-										<button
-											type="button"
-											onclick={() => startEditing(refuel)}
-											class="h-9 rounded-md border border-zinc-700 px-3 font-semibold text-zinc-200 transition hover:border-emerald-400 hover:text-emerald-200"
-										>
-											Edit
-										</button>
+										<div class="flex justify-end gap-2">
+											<button
+												type="button"
+												aria-label={`Edit refuel from ${displayDateTime(refuel.occurredAt)}`}
+												title="Edit refuel"
+												onclick={() => startEditing(refuel)}
+												class="grid h-9 w-9 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+											>
+												<Pencil class="h-4 w-4" aria-hidden="true" />
+											</button>
+											<form
+												method="POST"
+												action="?/deleteRefuel"
+												use:enhance={() => {
+													deletingRefuelId = refuel.id
+													return async ({ update }) => {
+														try {
+															await update({ reset: false })
+														} finally {
+															deletingRefuelId = null
+														}
+													}
+												}}
+											>
+												<input type="hidden" name="refuelId" value={refuel.id} />
+												<button
+													type="submit"
+													aria-label={`Delete refuel from ${displayDateTime(refuel.occurredAt)}`}
+													title="Delete refuel"
+													disabled={deletingRefuelId !== null}
+													class="grid h-9 min-w-9 place-items-center rounded-md border border-red-800/70 px-2.5 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-70"
+												>
+													{#if deletingRefuelId === refuel.id}
+														Deleting
+													{:else}
+														<Trash2 class="h-4 w-4" aria-hidden="true" />
+													{/if}
+												</button>
+											</form>
+										</div>
 									</td>
 								</tr>
 							{/if}

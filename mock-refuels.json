@@ -1,0 +1,26 @@
+[
+  {
+    "fuelType": "lpg",
+    "occurredAt": "2026-09-28T09:30",
+    "volume": "35.5",
+    "mileage": "123000",
+    "fuelPrice": "3.45",
+    "currency": "RON"
+  },
+  {
+    "fuelType": "benzine",
+    "occurredAt": "2026-09-29T14:15",
+    "volume": "10",
+    "mileage": "123150",
+    "fuelPrice": "7.20",
+    "currency": "RON"
+  },
+  {
+    "fuelType": "lpg",
+    "occurredAt": "2026-09-30T18:00",
+    "volume": "32.8",
+    "mileage": "123300",
+    "fuelPrice": "3.49",
+    "currency": "RON"
+  }
+]

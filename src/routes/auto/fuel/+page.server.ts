@@ -5,6 +5,7 @@ import { toAmount } from '$lib/amount';
 import { getMileageBounds, getRefuelConsumptionSummary, withRefuelStatistics } from '$lib/refuel';
 import { db } from '$lib/server/db';
 import { cars, refuels } from '$lib/server/db/schema';
+import { importRefuels, RefuelImportError } from '$lib/server/refuel-import';
 
 import type { Actions, PageServerLoad } from './$types';
 
@@ -47,6 +48,23 @@ export const load: PageServerLoad = () => {
 };
 
 export const actions: Actions = {
+	bulkCreateRefuels: async ({ request, locals }) => {
+		const failImport = (status: number, error: string) =>
+			fail(status, { action: 'bulkCreateRefuels' as const, error: `${error} No refuels were added.` });
+		if (!locals.user) return failImport(401, 'Unauthorized.');
+		const car = getDefaultCar();
+		if (!car) return failImport(400, 'Add a car before importing refuels.');
+
+		const data = await request.formData();
+		try {
+			const count = importRefuels(db, car.id, textValue(data, 'json'));
+			return { action: 'bulkCreateRefuels' as const, success: `${count} refuel${count === 1 ? '' : 's'} added.`, count };
+		} catch (error) {
+			if (error instanceof RefuelImportError) return failImport(400, error.message);
+			return failImport(500, 'The database could not complete the import. Please try again.');
+		}
+	},
+
 	createRefuel: async ({ request, locals }) => {
 		if (!locals.user) return fail(401, { action: 'createRefuel' as const, error: 'Unauthorized.' });
 
@@ -239,5 +257,30 @@ export const actions: Actions = {
 			.run();
 
 		return { action: 'updateRefuel' as const, refuelId, success: 'Refuel updated.' };
+	},
+
+	deleteRefuel: async ({ request, locals }) => {
+		const failDelete = (status: number, error: string) =>
+			fail(status, { action: 'deleteRefuel' as const, error });
+
+		if (!locals.user) return failDelete(401, 'Unauthorized.');
+
+		const car = getDefaultCar();
+		if (!car) return failDelete(400, 'Car not found.');
+
+		const data = await request.formData();
+		const refuelId = Number(textValue(data, 'refuelId'));
+		if (!Number.isSafeInteger(refuelId) || refuelId <= 0) {
+			return failDelete(400, 'Invalid refuel entry.');
+		}
+
+		const deleted = db
+			.delete(refuels)
+			.where(and(eq(refuels.id, refuelId), eq(refuels.carId, car.id)))
+			.returning({ id: refuels.id })
+			.get();
+		if (!deleted) return failDelete(404, 'Refuel entry not found.');
+
+		return { action: 'deleteRefuel' as const, refuelId, success: 'Refuel deleted.' };
 	}
 };
