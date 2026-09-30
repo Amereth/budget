@@ -429,6 +429,24 @@ export const refuels = sqliteTable(
 	(table) => [index('refuel_car_occurred_at_idx').on(table.carId, table.occurredAt)]
 );
 
+export const maintenanceEvents = sqliteTable(
+	'maintenance_event',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		carId: integer('car_id')
+			.notNull()
+			.references(() => cars.id, { onDelete: 'cascade' }),
+		occurredOn: text('occurred_on').notNull(),
+		totalSpent: text('total_spent').notNull(),
+		currency: text('currency', { enum: ['EUR', 'UAH', 'RON'] }).notNull(),
+		description: text('description').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [index('maintenance_event_car_occurred_on_idx').on(table.carId, table.occurredOn)]
+);
+
 export const bucketGroupRelations = relations(bucketGroups, ({ one, many }) => ({
 	parentGroup: one(bucketGroups, {
 		fields: [bucketGroups.parentGroupId],
@@ -567,7 +585,8 @@ export const bucketSwapLabelRelations = relations(bucketSwapLabels, ({ one }) =>
 
 export const carRelations = relations(cars, ({ many }) => ({
 	insurance: many(carInsurance),
-	refuels: many(refuels)
+	refuels: many(refuels),
+	maintenanceEvents: many(maintenanceEvents)
 }));
 
 export const carInsuranceRelations = relations(carInsurance, ({ one }) => ({
@@ -580,6 +599,13 @@ export const carInsuranceRelations = relations(carInsurance, ({ one }) => ({
 export const refuelRelations = relations(refuels, ({ one }) => ({
 	car: one(cars, {
 		fields: [refuels.carId],
+		references: [cars.id]
+	})
+}));
+
+export const maintenanceEventRelations = relations(maintenanceEvents, ({ one }) => ({
+	car: one(cars, {
+		fields: [maintenanceEvents.carId],
 		references: [cars.id]
 	})
 }));
@@ -689,3 +715,6 @@ export type NewCarInsurance = typeof carInsurance.$inferInsert;
 
 export type Refuel = typeof refuels.$inferSelect;
 export type NewRefuel = typeof refuels.$inferInsert;
+
+export type MaintenanceEvent = typeof maintenanceEvents.$inferSelect;
+export type NewMaintenanceEvent = typeof maintenanceEvents.$inferInsert;

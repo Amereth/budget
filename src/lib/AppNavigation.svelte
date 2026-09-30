@@ -21,7 +21,8 @@
 	const autoItems = [
 		{ href: '/auto', label: 'Car', icon: undefined },
 		{ href: '/auto/edit', label: 'Edit', icon: undefined },
-		{ href: '/auto/fuel', label: 'Fuel', icon: undefined }
+		{ href: '/auto/fuel', label: 'Fuel', icon: undefined },
+		{ href: '/auto/maintenance', label: 'Maintenance', icon: undefined }
 	]
 	const activeApp = $derived(apps.find((app) => page.url.pathname.startsWith(app.prefix)) ?? apps[0])
 	const navItems = $derived(activeApp.prefix === '/auto' ? autoItems : budgetItems)
