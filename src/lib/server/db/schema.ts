@@ -122,6 +122,32 @@ export const userInvites = sqliteTable(
 	]
 );
 
+// A user's wishes form their single wishlist, including when it is empty.
+export const wishlistTags = sqliteTable(
+	'wishlist_tag',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		normalizedName: text('normalized_name').notNull()
+	},
+	(table) => [uniqueIndex('wishlist_tag_user_name_idx').on(table.userId, table.normalizedName)]
+);
+
+export const wishes = sqliteTable(
+	'wish',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+		name: text('name'),
+		link: text('link'),
+		tagId: integer('tag_id').references(() => wishlistTags.id, { onDelete: 'set null' }),
+		isPrivate: integer('is_private', { mode: 'boolean' }).notNull().default(false),
+		createdAt: text('created_at').notNull().default(sql`(datetime('now'))`)
+	},
+	(table) => [index('wish_user_private_idx').on(table.userId, table.isPrivate)]
+);
+
 export const bucketGroups = sqliteTable(
 	'bucket_group',
 	{

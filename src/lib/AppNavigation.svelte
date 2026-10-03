@@ -7,7 +7,8 @@
 
 	const apps = [
 		{ href: '/budget', label: 'Budget', prefix: '/budget' },
-		{ href: '/auto/fuel', label: 'Auto', prefix: '/auto' }
+		{ href: '/auto/fuel', label: 'Auto', prefix: '/auto' },
+		{ href: '/wishlist', label: 'Wishlist', prefix: '/wishlist' }
 	]
 
 	const budgetItems = [
@@ -25,7 +26,9 @@
 		{ href: '/auto/maintenance', label: 'Maintenance', icon: undefined }
 	]
 	const activeApp = $derived(apps.find((app) => page.url.pathname.startsWith(app.prefix)) ?? apps[0])
-	const navItems = $derived(activeApp.prefix === '/auto' ? autoItems : budgetItems)
+	const navItems = $derived(
+		activeApp.prefix === '/wishlist' ? [] : activeApp.prefix === '/auto' ? autoItems : budgetItems
+	)
 
 	function isCurrentPath(href: string) {
 		return page.url.pathname === href
@@ -60,26 +63,28 @@
 		</button>
 	</nav>
 
-	<nav aria-label={`${activeApp.label} pages`} class="flex flex-wrap items-center gap-2">
-		{#each navItems as item}
-			{#if item.icon}
-				<AppNavigationLink
-					href={item.href}
-					label={item.label}
-					active={isCurrentPath(item.href)}
-					iconOnly
-				>
-					<item.icon class="h-5 w-5" aria-hidden="true" />
-				</AppNavigationLink>
-			{:else}
-				<AppNavigationLink
-					href={item.href}
-					label={item.label}
-					active={isCurrentPath(item.href)}
-				>
-					{item.label}
-				</AppNavigationLink>
-			{/if}
-		{/each}
-	</nav>
+	{#if navItems.length > 0}
+		<nav aria-label={`${activeApp.label} pages`} class="flex flex-wrap items-center gap-2">
+			{#each navItems as item}
+				{#if item.icon}
+					<AppNavigationLink
+						href={item.href}
+						label={item.label}
+						active={isCurrentPath(item.href)}
+						iconOnly
+					>
+						<item.icon class="h-5 w-5" aria-hidden="true" />
+					</AppNavigationLink>
+				{:else}
+					<AppNavigationLink
+						href={item.href}
+						label={item.label}
+						active={isCurrentPath(item.href)}
+					>
+						{item.label}
+					</AppNavigationLink>
+				{/if}
+			{/each}
+		</nav>
+	{/if}
 </div>

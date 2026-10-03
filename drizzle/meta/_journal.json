@@ -134,6 +134,13 @@
       "when": 1790782338479,
       "tag": "0018_car_lpg_installation_date",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1791055328114,
+      "tag": "0019_wishlist",
+      "breakpoints": true
     }
   ]
 }
