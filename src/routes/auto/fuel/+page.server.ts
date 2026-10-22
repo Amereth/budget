@@ -2,7 +2,13 @@ import { fail } from '@sveltejs/kit';
 import { and, desc, eq } from 'drizzle-orm';
 
 import { toAmount } from '$lib/amount';
-import { getMileageBounds, getRefuelConsumptionSummary, withRefuelStatistics } from '$lib/refuel';
+import {
+	getFuelPriceFromPerLitre,
+	getFuelPricePerLitre,
+	getMileageBounds,
+	getRefuelConsumptionSummary,
+	withRefuelStatistics
+} from '$lib/refuel';
 import { db } from '$lib/server/db';
 import { cars, refuels } from '$lib/server/db/schema';
 import { importRefuels, RefuelImportError } from '$lib/server/refuel-import';
@@ -38,7 +44,10 @@ export const load: PageServerLoad = () => {
 				.orderBy(desc(refuels.occurredAt), desc(refuels.id))
 				.all()
 		: [];
-	const refuelHistory = withRefuelStatistics(refuelRows, car?.lpgInstalledOn);
+	const refuelHistory = withRefuelStatistics(refuelRows, car?.lpgInstalledOn).map((refuel) => ({
+		...refuel,
+		pricePerLitre: getFuelPricePerLitre(refuel.fuelPrice, refuel.volume)
+	}));
 
 	return {
 		car,
@@ -80,6 +89,7 @@ export const actions: Actions = {
 		const fuelTypeValue = textValue(data, 'fuelType') || 'lpg';
 		const currencyValue = textValue(data, 'currency') || 'RON';
 		const fuelPrice = textValue(data, 'fuelPrice');
+		const fuelPricePerLitre = textValue(data, 'fuelPricePerLitre');
 		const volume = textValue(data, 'volume');
 		const mileage = textValue(data, 'mileage');
 		const occurredAt = textValue(data, 'occurredAt') || localNow();
@@ -93,7 +103,13 @@ export const actions: Actions = {
 		if (fuelPrice && !isPositiveDecimal(fuelPrice)) {
 			return fail(400, {
 				action: 'createRefuel' as const,
-				error: 'Fuel price must be a positive number.'
+				error: 'Total price must be a positive number.'
+			});
+		}
+		if (fuelPricePerLitre && !isPositiveDecimal(fuelPricePerLitre)) {
+			return fail(400, {
+				action: 'createRefuel' as const,
+				error: 'Price per litre must be a positive number.'
 			});
 		}
 		if (!isPositiveDecimal(volume)) {
@@ -147,7 +163,8 @@ export const actions: Actions = {
 			.values({
 				carId: car.id,
 				fuelType: fuelTypeValue,
-				fuelPrice: fuelPrice || null,
+				// Only the typed price is submitted; if both arrive, the total is what was paid.
+				fuelPrice: fuelPrice || getFuelPriceFromPerLitre(fuelPricePerLitre, volume),
 				volume,
 				currency: currencyValue,
 				occurredAt,
@@ -201,7 +218,7 @@ export const actions: Actions = {
 			return failUpdate(400, 'Choose a valid currency.');
 		}
 		if (values.fuelPrice && !isPositiveDecimal(values.fuelPrice)) {
-			return failUpdate(400, 'Fuel price must be a positive number.');
+			return failUpdate(400, 'Total price must be a positive number.');
 		}
 		if (values.volume && !isPositiveDecimal(values.volume)) {
 			return failUpdate(400, 'Volume must be a positive number.');

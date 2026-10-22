@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { getMileageBounds, getRefuelConsumptionSummary, withRefuelStatistics } from './refuel';
+import {
+	getFuelPriceFromPerLitre,
+	getFuelPricePerLitre,
+	getMileageBounds,
+	getRefuelConsumptionSummary,
+	withRefuelStatistics
+} from './refuel';
 
 describe('refuel mileage helpers', () => {
 	const history = [
@@ -315,5 +321,32 @@ describe('refuel consumption summary', () => {
 			years: [{ year: '2025', averages: { lpg: null } }],
 			allTime: { lpg: null }
 		});
+	});
+});
+
+describe('refuel price helpers', () => {
+	test('calculates the total from the price per litre, rounded to cents', () => {
+		expect(getFuelPriceFromPerLitre('3.45', '35.5')).toBe('122.48');
+		expect(getFuelPriceFromPerLitre('7', '40')).toBe('280.00');
+	});
+
+	test('calculates the price per litre from the total with two to three decimals', () => {
+		expect(getFuelPricePerLitre('122.48', '35.5')).toBe('3.45');
+		expect(getFuelPricePerLitre('280', '40')).toBe('7.00');
+		expect(getFuelPricePerLitre('100', '30')).toBe('3.333');
+	});
+
+	test('returns null without a positive price and volume', () => {
+		for (const [price, volume] of [
+			['3.45', null],
+			['3.45', ''],
+			[null, '35.5'],
+			['abc', '35.5'],
+			['3.45', '0'],
+			['-3.45', '35.5']
+		]) {
+			expect(getFuelPriceFromPerLitre(price, volume)).toBeNull();
+			expect(getFuelPricePerLitre(price, volume)).toBeNull();
+		}
 	});
 });

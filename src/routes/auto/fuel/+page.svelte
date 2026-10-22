@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { getMileageBounds } from '$lib/refuel'
+	import { getFuelPriceFromPerLitre, getFuelPricePerLitre, getMileageBounds } from '$lib/refuel'
 	import { Pencil, Trash2 } from 'lucide-svelte'
 	import { onMount } from 'svelte'
 
@@ -22,6 +22,9 @@
 	const updateFailure = $derived(getUpdateFailure(form))
 	let occurredAt = $state('')
 	let fuelType = $state('lpg')
+	let volume = $state('')
+	let fuelPrice = $state('')
+	let fuelPricePerLitre = $state('')
 	let editingRefuelId = $state<number | null>(initialFailedUpdate?.refuelId ?? null)
 	let editingOccurredAt = $state(initialFailedUpdate?.values.occurredAt ?? '')
 	let editingFuelType = $state(initialFailedUpdate?.values.fuelType ?? '')
@@ -37,10 +40,15 @@
 			occurredAt: '2026-09-30T12:00',
 			volume: '35.5',
 			mileage: '123456',
-			fuelPrice: '3.45',
+			fuelPrice: '122.48',
 			currency: 'RON'
 		}
 	], null, 2)
+
+	// The price typed first drives the other one; clearing it unlocks both fields.
+	const fuelPriceSource = $derived(
+		fuelPrice.trim() ? 'total' : fuelPricePerLitre.trim() ? 'perLitre' : null
+	)
 
 	const lpgMinimumDateTime = $derived(
 		data.car?.lpgInstalledOn ? `${data.car.lpgInstalledOn}T00:00` : undefined
@@ -179,7 +187,7 @@
 			{/if}
 
 			<div
-				class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[17rem_minmax(0,1fr)_11rem_repeat(2,minmax(0,1fr))_auto] lg:gap-3"
+				class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[17rem_repeat(3,minmax(0,1fr))] lg:gap-3 xl:grid-cols-[17rem_minmax(0,1fr)_11rem_repeat(3,minmax(0,1fr))_auto]"
 			>
 				<div class="min-w-0">
 					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-occurred-at">
@@ -217,14 +225,19 @@
 				<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
 					<div class="min-w-0">
 						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-price">
-							Price
+							Total price
 						</label>
 						<input
 							id="create-fuel-price"
 							name="fuelPrice"
 							inputmode="decimal"
-							placeholder="Optional"
-							class="w-full min-w-0 border px-3 py-2"
+							value={fuelPriceSource === 'perLitre'
+								? (getFuelPriceFromPerLitre(fuelPricePerLitre, volume) ?? '')
+								: fuelPrice}
+							oninput={(event) => (fuelPrice = event.currentTarget.value)}
+							disabled={fuelPriceSource === 'perLitre'}
+							placeholder={fuelPriceSource === 'perLitre' ? 'Needs volume' : 'Optional'}
+							class="w-full min-w-0 border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-60"
 						/>
 					</div>
 					<div>
@@ -239,12 +252,30 @@
 					</div>
 				</div>
 				<div class="min-w-0">
+					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-price-per-litre">
+						Price per litre
+					</label>
+					<input
+						id="create-fuel-price-per-litre"
+						name="fuelPricePerLitre"
+						inputmode="decimal"
+						value={fuelPriceSource === 'total'
+							? (getFuelPricePerLitre(fuelPrice, volume) ?? '')
+							: fuelPricePerLitre}
+						oninput={(event) => (fuelPricePerLitre = event.currentTarget.value)}
+						disabled={fuelPriceSource === 'total'}
+						placeholder={fuelPriceSource === 'total' ? 'Needs volume' : 'Optional'}
+						class="w-full min-w-0 border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-60"
+					/>
+				</div>
+				<div class="min-w-0">
 					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-volume">
 						Volume in litres
 					</label>
 					<input
 						id="create-volume"
 						name="volume"
+						bind:value={volume}
 						required
 						inputmode="decimal"
 						placeholder="0.00 L"
@@ -334,7 +365,7 @@
 				<p id="bulk-refuels-format" class="mt-3 text-sm text-zinc-400">
 					Required: <code>fuelType</code> (lpg or benzine), <code>occurredAt</code>
 					(YYYY-MM-DDTHH:mm, local time), <code>volume</code> (litres), and <code>mileage</code>
-					(miles). Optional: <code>fuelPrice</code> and <code>currency</code> (RON, EUR, or UAH;
+					(miles). Optional: <code>fuelPrice</code> (total paid) and <code>currency</code> (RON, EUR, or UAH;
 					defaults to RON). Amounts can be numbers or quoted decimal strings.
 				</p>
 				<label for="bulk-refuels-json" class="mb-2 mt-4 block text-sm font-medium">Refuels JSON</label>
@@ -440,7 +471,8 @@
 					<tr>
 						<th class="w-[10.25rem] px-3 py-3 font-medium">Date & time</th>
 						<th class="px-3 py-3 font-medium">Fuel</th>
-						<th class="w-[7.5rem] px-3 py-3 font-medium">Price</th>
+						<th class="w-[7.5rem] px-3 py-3 font-medium">Total price</th>
+						<th class="whitespace-nowrap px-3 py-3 font-medium" title="Total price divided by volume">Price / L</th>
 						<th class="px-3 py-3 font-medium">Volume</th>
 						<th class="px-3 py-3 font-medium">Mileage</th>
 						<th
@@ -463,7 +495,7 @@
 				<tbody class="divide-y divide-zinc-800">
 					{#if data.refuels.length === 0}
 						<tr>
-							<td colspan="8" class="px-3 py-8 text-center text-sm text-zinc-400">
+							<td colspan="9" class="px-3 py-8 text-center text-sm text-zinc-400">
 								No refuels recorded yet.
 							</td>
 						</tr>
@@ -499,10 +531,10 @@
 											<option value="lpg">LPG</option>
 										</select>
 									</td>
-									<td data-label="Price" class="px-3 py-3">
+									<td data-label="Total price" class="px-3 py-3">
 										<div class="grid min-w-0 grid-cols-[minmax(6rem,1fr)_5rem] gap-2 md:min-w-52">
 											<div>
-												<label class="sr-only" for={`edit-price-${refuel.id}`}>Price</label>
+												<label class="sr-only" for={`edit-price-${refuel.id}`}>Total price</label>
 												<input
 													id={`edit-price-${refuel.id}`}
 													name="fuelPrice"
@@ -529,6 +561,7 @@
 											</div>
 										</div>
 									</td>
+									<td data-calculated="true" aria-label="Calculated after saving"></td>
 									<td data-label="Volume" class="px-3 py-3">
 										<label class="sr-only" for={`edit-volume-${refuel.id}`}>Volume in litres</label>
 										<input
@@ -590,7 +623,7 @@
 								</tr>
 								{#if showUpdateFailure && updateFailure?.refuelId === refuel.id}
 									<tr>
-										<td colspan="8" class="bg-red-950/30 px-3 py-3 text-sm text-red-100">
+										<td colspan="9" class="bg-red-950/30 px-3 py-3 text-sm text-red-100">
 											{updateFailure.error}
 										</td>
 									</tr>
@@ -601,8 +634,11 @@
 										{displayDateTime(refuel.occurredAt)}
 									</td>
 									<td data-label="Fuel" class="px-3 py-3 uppercase">{refuel.fuelType}</td>
-									<td data-label="Price" class="px-3 py-3 font-mono">
+									<td data-label="Total price" class="px-3 py-3 font-mono">
 										{refuel.fuelPrice ? `${refuel.fuelPrice} ${refuel.currency}` : '—'}
+									</td>
+									<td data-label="Price per litre" class="whitespace-nowrap px-3 py-3 font-mono">
+										{refuel.pricePerLitre ? `${refuel.pricePerLitre} ${refuel.currency}` : '—'}
 									</td>
 									<td data-label="Volume" class="px-3 py-3 font-mono">
 										{refuel.volume ? `${refuel.volume} L` : '—'}

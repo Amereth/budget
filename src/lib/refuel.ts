@@ -99,6 +99,30 @@ export function getRefuelConsumptionSummary(rows: (RefuelConsumptionRecord & Ref
 	};
 }
 
+function positiveAmount(value: string | null) {
+	const trimmed = value?.trim() ?? '';
+	if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) return null;
+	const amount = toAmount(trimmed);
+	return amount.isGreaterThan(0) ? amount : null;
+}
+
+// The total is what was paid, so it is rounded to cents.
+export function getFuelPriceFromPerLitre(pricePerLitre: string | null, volume: string | null) {
+	const price = positiveAmount(pricePerLitre);
+	const litres = positiveAmount(volume);
+	return price && litres ? price.times(litres).toFixed(2) : null;
+}
+
+// Pump prices are often quoted to a third decimal, so keep up to three.
+export function getFuelPricePerLitre(fuelPrice: string | null, volume: string | null) {
+	const price = positiveAmount(fuelPrice);
+	const litres = positiveAmount(volume);
+	if (!price || !litres) return null;
+
+	const perLitre = price.dividedBy(litres).decimalPlaces(3);
+	return (perLitre.decimalPlaces() ?? 0) < 2 ? perLitre.toFixed(2) : perLitre.toFixed();
+}
+
 export function getMileageBounds(
 	rows: RefuelMileageRecord[],
 	occurredAt: string,
