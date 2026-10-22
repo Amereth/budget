@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { authClient } from '$lib/auth-client';
 	import { createSignupContext } from '$lib/signup.remote';
-	import { Check } from 'lucide-svelte';
+	import Check from 'lucide-svelte/icons/check';
 
 	import type { PageData } from './$types';
 

@@ -1,7 +1,9 @@
 <script lang="ts">
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { Download, FileText, ShieldCheck } from 'lucide-svelte'
+	import Download from 'lucide-svelte/icons/download'
+	import FileText from 'lucide-svelte/icons/file-text'
+	import ShieldCheck from 'lucide-svelte/icons/shield-check'
 
 	import type { ActionData, PageData } from './$types'
 

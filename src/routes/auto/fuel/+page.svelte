@@ -8,7 +8,8 @@
 		getMileageBounds,
 		type FuelCostPerKm
 	} from '$lib/refuel'
-	import { Pencil, Trash2 } from 'lucide-svelte'
+	import Pencil from 'lucide-svelte/icons/pencil'
+	import Trash2 from 'lucide-svelte/icons/trash-2'
 	import { onMount } from 'svelte'
 
 	import type { ActionData, PageData } from './$types'

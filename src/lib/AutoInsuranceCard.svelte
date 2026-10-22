@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Download, FileText, ShieldCheck } from 'lucide-svelte'
+	import Download from 'lucide-svelte/icons/download'
+	import FileText from 'lucide-svelte/icons/file-text'
+	import ShieldCheck from 'lucide-svelte/icons/shield-check'
 
 	type Insurance = {
 		startsOn: string | null

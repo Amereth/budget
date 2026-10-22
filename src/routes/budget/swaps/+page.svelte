@@ -2,7 +2,9 @@
 	import { formatAmount as formatExactAmount, toAmount as parseExactAmount } from '$lib/amount'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { Equal, Minus, Plus } from 'lucide-svelte'
+	import Equal from 'lucide-svelte/icons/equal'
+	import Minus from 'lucide-svelte/icons/minus'
+	import Plus from 'lucide-svelte/icons/plus'
 	import { onMount } from 'svelte'
 	import { createSwap } from './swaps.remote'
 

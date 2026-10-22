@@ -2,16 +2,14 @@
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import { compareAbsAmount, formatAmount as formatExactAmount, plusAmount } from '$lib/amount'
-	import {
-		Check,
-		ChevronRight,
-		ChevronsDown,
-		ChevronsUp,
-		Grip,
-		Pencil,
-		Trash2,
-		X
-	} from 'lucide-svelte'
+	import Check from 'lucide-svelte/icons/check'
+	import ChevronRight from 'lucide-svelte/icons/chevron-right'
+	import ChevronsDown from 'lucide-svelte/icons/chevrons-down'
+	import ChevronsUp from 'lucide-svelte/icons/chevrons-up'
+	import Grip from 'lucide-svelte/icons/grip'
+	import Pencil from 'lucide-svelte/icons/pencil'
+	import Trash2 from 'lucide-svelte/icons/trash-2'
+	import X from 'lucide-svelte/icons/x'
 	import { onMount, tick } from 'svelte'
 	import {
 		createBucket,

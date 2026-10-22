@@ -1,7 +1,8 @@
 <script lang="ts">
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { Check, X } from 'lucide-svelte'
+	import Check from 'lucide-svelte/icons/check'
+	import X from 'lucide-svelte/icons/x'
 
 	import { nipponColors } from '$lib/nippon-colors'
 	import { updateSettings } from './settings.remote'

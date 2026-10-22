@@ -3,7 +3,7 @@
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import AutoInsuranceCard from '$lib/AutoInsuranceCard.svelte'
 	import CopyValueButton from '$lib/CopyValueButton.svelte'
-	import { Pencil } from 'lucide-svelte'
+	import Pencil from 'lucide-svelte/icons/pencil'
 
 	import type { PageData } from './$types'
 

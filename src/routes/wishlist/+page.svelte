@@ -3,7 +3,10 @@
 	import AppNavigationLink from '$lib/AppNavigationLink.svelte'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { ExternalLink, Lock, Pencil, Trash2 } from 'lucide-svelte'
+	import ExternalLink from 'lucide-svelte/icons/external-link'
+	import Lock from 'lucide-svelte/icons/lock'
+	import Pencil from 'lucide-svelte/icons/pencil'
+	import Trash2 from 'lucide-svelte/icons/trash-2'
 
 	import type { ActionData, PageData } from './$types'
 

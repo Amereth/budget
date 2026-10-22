@@ -1,7 +1,10 @@
 <script lang="ts">
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { Check, Pencil, Trash2, X } from 'lucide-svelte'
+	import Check from 'lucide-svelte/icons/check'
+	import Pencil from 'lucide-svelte/icons/pencil'
+	import Trash2 from 'lucide-svelte/icons/trash-2'
+	import X from 'lucide-svelte/icons/x'
 	import { createTag, deleteTag, updateTag } from './tags.remote'
 
 	import type { PageData } from './$types'

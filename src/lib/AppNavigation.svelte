@@ -3,7 +3,8 @@
 	import { page } from '$app/state'
 	import AppNavigationLink from '$lib/AppNavigationLink.svelte'
 	import { authClient } from '$lib/auth-client'
-	import { Cog, LogOut } from 'lucide-svelte'
+	import Cog from 'lucide-svelte/icons/cog'
+	import LogOut from 'lucide-svelte/icons/log-out'
 
 	const apps = [
 		{ href: '/budget', label: 'Budget', prefix: '/budget' },

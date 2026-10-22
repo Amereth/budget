@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { authClient } from '$lib/auth-client';
-	import { Check } from 'lucide-svelte';
+	import Check from 'lucide-svelte/icons/check';
 
 	let error = $state('');
 	let isSigningIn = $state(false);
