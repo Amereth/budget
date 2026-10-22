@@ -513,7 +513,7 @@
 						<th class="px-3 py-3 font-medium">Fuel</th>
 						<th class="w-[7.5rem] px-3 py-3 font-medium">Total price</th>
 						<th class="whitespace-nowrap px-3 py-3 font-medium" title="Total price divided by volume">Price / L</th>
-						<th class="px-3 py-3 font-medium">Volume</th>
+						<th class="whitespace-nowrap px-3 py-3 font-medium">Volume, L</th>
 						<th class="px-3 py-3 font-medium">Mileage</th>
 						<th
 							class="w-[11.5rem] px-3 py-3 font-medium"
@@ -687,8 +687,8 @@
 									<td data-label="Price per litre" class="whitespace-nowrap px-3 py-3 font-mono">
 										{refuel.pricePerLitre ? `${refuel.pricePerLitre} ${refuel.currency}` : '—'}
 									</td>
-									<td data-label="Volume" class="px-3 py-3 font-mono">
-										{refuel.volume ? `${refuel.volume} L` : '—'}
+									<td data-label="Volume, L" class="px-3 py-3 font-mono">
+										{refuel.volume ?? '—'}
 									</td>
 									<td data-label="Mileage" class="px-3 py-3 font-mono">{refuel.mileage}</td>
 									<td data-label="Distance since refuel" class="px-3 py-3 font-mono">
