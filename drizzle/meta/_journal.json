@@ -141,6 +141,13 @@
       "when": 1791055328114,
       "tag": "0019_wishlist",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1792666221262,
+      "tag": "0020_exchange_rates",
+      "breakpoints": true
     }
   ]
 }

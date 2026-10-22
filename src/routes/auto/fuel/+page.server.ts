@@ -7,10 +7,13 @@ import {
 	getFuelPricePerLitre,
 	getMileageBounds,
 	getRefuelConsumptionSummary,
+	getRefuelCostSummary,
+	withRefuelCostPerKm,
 	withRefuelStatistics
 } from '$lib/refuel';
 import { db } from '$lib/server/db';
 import { cars, refuels } from '$lib/server/db/schema';
+import { getEurRates, toEur } from '$lib/server/exchange-rates';
 import { importRefuels, RefuelImportError } from '$lib/server/refuel-import';
 
 import type { Actions, PageServerLoad } from './$types';
@@ -28,13 +31,17 @@ function isPositiveDecimal(value: string) {
 	return /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && toAmount(value).isGreaterThan(0);
 }
 
+function isCurrency(value: string) {
+	return value === 'EUR' || value === 'UAH' || value === 'RON' || value === 'TRY';
+}
+
 function localNow() {
 	const now = new Date();
 	const shifted = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
 	return shifted.toISOString().slice(0, 16);
 }
 
-export const load: PageServerLoad = () => {
+export const load: PageServerLoad = async () => {
 	const car = getDefaultCar();
 	const refuelRows = car
 		? db
@@ -44,7 +51,21 @@ export const load: PageServerLoad = () => {
 				.orderBy(desc(refuels.occurredAt), desc(refuels.id))
 				.all()
 		: [];
-	const refuelHistory = withRefuelStatistics(refuelRows, car?.lpgInstalledOn).map((refuel) => ({
+	// Prices are converted at the rate for each refuel's own date.
+	const { rates, unavailable } = await getEurRates(
+		db,
+		refuelRows
+			.filter((refuel) => refuel.fuelPrice !== null)
+			.map((refuel) => ({ currency: refuel.currency, date: refuel.occurredAt.slice(0, 10) }))
+	);
+	const pricedRows = refuelRows.map((refuel) => ({
+		...refuel,
+		priceEur: toEur(rates, refuel.fuelPrice, refuel.currency, refuel.occurredAt.slice(0, 10))
+	}));
+	const refuelHistory = withRefuelCostPerKm(
+		withRefuelStatistics(pricedRows, car?.lpgInstalledOn),
+		car?.lpgInstalledOn
+	).map((refuel) => ({
 		...refuel,
 		pricePerLitre: getFuelPricePerLitre(refuel.fuelPrice, refuel.volume)
 	}));
@@ -52,7 +73,9 @@ export const load: PageServerLoad = () => {
 	return {
 		car,
 		refuels: refuelHistory,
-		consumptionSummary: getRefuelConsumptionSummary(refuelHistory)
+		consumptionSummary: getRefuelConsumptionSummary(refuelHistory),
+		costSummary: getRefuelCostSummary(pricedRows, car?.lpgInstalledOn),
+		exchangeRatesUnavailable: unavailable
 	};
 };
 
@@ -97,7 +120,7 @@ export const actions: Actions = {
 		if (fuelTypeValue !== 'lpg' && fuelTypeValue !== 'benzine') {
 			return fail(400, { action: 'createRefuel' as const, error: 'Choose a valid fuel type.' });
 		}
-		if (currencyValue !== 'EUR' && currencyValue !== 'UAH' && currencyValue !== 'RON') {
+		if (!isCurrency(currencyValue)) {
 			return fail(400, { action: 'createRefuel' as const, error: 'Choose a valid currency.' });
 		}
 		if (fuelPrice && !isPositiveDecimal(fuelPrice)) {
@@ -214,7 +237,7 @@ export const actions: Actions = {
 		if (values.fuelType !== 'lpg' && values.fuelType !== 'benzine') {
 			return failUpdate(400, 'Choose a valid fuel type.');
 		}
-		if (values.currency !== 'EUR' && values.currency !== 'UAH' && values.currency !== 'RON') {
+		if (!isCurrency(values.currency)) {
 			return failUpdate(400, 'Choose a valid currency.');
 		}
 		if (values.fuelPrice && !isPositiveDecimal(values.fuelPrice)) {

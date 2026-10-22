@@ -2,7 +2,12 @@
 	import { enhance } from '$app/forms'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
-	import { getFuelPriceFromPerLitre, getFuelPricePerLitre, getMileageBounds } from '$lib/refuel'
+	import {
+		getFuelPriceFromPerLitre,
+		getFuelPricePerLitre,
+		getMileageBounds,
+		type FuelCostPerKm
+	} from '$lib/refuel'
 	import { Pencil, Trash2 } from 'lucide-svelte'
 	import { onMount } from 'svelte'
 
@@ -70,6 +75,13 @@
 		const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString()
 		occurredAt = local.slice(0, 16)
 	})
+
+	const lowerBoundTitle = 'Lower bound: a fuel burned over this distance has no priced refill covering it yet'
+
+	function displayCostPerKm(cost: FuelCostPerKm | null) {
+		if (!cost) return '—'
+		return cost.complete ? cost.eurPerKm : `≥ ${cost.eurPerKm}`
+	}
 
 	function displayDateTime(value: string) {
 		const [datePart, timePart] = value.split('T')
@@ -248,6 +260,7 @@
 							<option value="RON">RON</option>
 							<option value="EUR">EUR</option>
 							<option value="UAH">UAH</option>
+							<option value="TRY">TRY</option>
 						</select>
 					</div>
 				</div>
@@ -365,7 +378,7 @@
 				<p id="bulk-refuels-format" class="mt-3 text-sm text-zinc-400">
 					Required: <code>fuelType</code> (lpg or benzine), <code>occurredAt</code>
 					(YYYY-MM-DDTHH:mm, local time), <code>volume</code> (litres), and <code>mileage</code>
-					(miles). Optional: <code>fuelPrice</code> (total paid) and <code>currency</code> (RON, EUR, or UAH;
+					(miles). Optional: <code>fuelPrice</code> (total paid) and <code>currency</code> (RON, EUR, UAH, or TRY;
 					defaults to RON). Amounts can be numbers or quoted decimal strings.
 				</p>
 				<label for="bulk-refuels-json" class="mb-2 mt-4 block text-sm font-medium">Refuels JSON</label>
@@ -415,7 +428,14 @@
 		>
 			<div class="border-b border-zinc-800 px-5 py-4">
 				<h2 id="consumption-summary-title">Average fuel consumption</h2>
-				<p class="mt-1 text-sm text-zinc-400">Litres per 100 km, by refuel year and fuel type.</p>
+				<p class="mt-1 text-sm text-zinc-400">
+					Litres per 100 km by fuel type, and the cost of both fuels per km, by refuel year.
+				</p>
+				{#if data.exchangeRatesUnavailable}
+					<p role="status" class="mt-2 text-sm text-amber-700">
+						Exchange rates could not be loaded, so some EUR costs are missing. Reload to try again.
+					</p>
+				{/if}
 			</div>
 			<table class="w-full text-left text-sm" aria-labelledby="consumption-summary-title">
 				<thead class="bg-zinc-800/70 text-zinc-300">
@@ -423,6 +443,9 @@
 						<th scope="col" class="px-3 py-3 font-medium">Year</th>
 						<th scope="col" class="px-3 py-3 text-right font-medium">LPG</th>
 						<th scope="col" class="px-3 py-3 text-right font-medium">Benzine</th>
+						<th scope="col" class="px-3 py-3 text-right font-medium" title="Cost of all fuel burned per km, in EUR">
+							EUR / km
+						</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-zinc-800">
@@ -430,16 +453,28 @@
 						<th scope="row" class="px-3 py-3">All time</th>
 						<td class="px-3 py-3 text-right font-mono">{data.consumptionSummary.allTime.lpg ?? '—'}</td>
 						<td class="px-3 py-3 text-right font-mono">{data.consumptionSummary.allTime.benzine ?? '—'}</td>
+						<td
+							class="whitespace-nowrap px-3 py-3 text-right font-mono"
+							title={data.costSummary.allTime?.complete === false ? lowerBoundTitle : undefined}
+						>
+							{displayCostPerKm(data.costSummary.allTime)}
+						</td>
 					</tr>
 					{#each data.consumptionSummary.years as { year, averages } (year)}
 						<tr>
 							<th scope="row" class="px-3 py-3 font-medium">{year}</th>
 							<td class="px-3 py-3 text-right font-mono">{averages.lpg ?? '—'}</td>
 							<td class="px-3 py-3 text-right font-mono">{averages.benzine ?? '—'}</td>
+							<td
+								class="whitespace-nowrap px-3 py-3 text-right font-mono"
+								title={data.costSummary.years[year]?.complete === false ? lowerBoundTitle : undefined}
+							>
+								{displayCostPerKm(data.costSummary.years[year] ?? null)}
+							</td>
 						</tr>
 					{:else}
 						<tr>
-							<td colspan="3" class="px-3 py-6 text-center text-zinc-400">No refuels recorded yet.</td>
+							<td colspan="4" class="px-3 py-6 text-center text-zinc-400">No refuels recorded yet.</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -451,7 +486,11 @@
 					LPG calculations start with the first refuel on or after {data.car.lpgInstalledOn};
 					that refuel establishes the mileage baseline.
 				{/if}
-				— means there is not enough data.
+				EUR / km adds up both fuels burned over the same distance, each refill converted at the rate
+				for its date (ECB; National Bank of Ukraine for UAH). Refills without a price count at the
+				same fuel's priced cost; ≥ marks a lower bound where a fuel has no priced refill covering
+				part of the distance yet, such as benzine burned since its last refill. — means there is
+				not enough data.
 			</p>
 		</section>
 	{/if}
@@ -487,6 +526,12 @@
 						>
 							Consumption <span class="whitespace-nowrap">(L/100 km)</span>
 						</th>
+						<th
+							class="whitespace-nowrap px-3 py-3 font-medium"
+							title="Cost of all fuel burned per km since the previous refuel of the same fuel type, in EUR"
+						>
+							EUR / km
+						</th>
 						<th class="px-3 py-3 text-right font-medium">
 							<span class="sr-only">Actions</span>
 						</th>
@@ -495,7 +540,7 @@
 				<tbody class="divide-y divide-zinc-800">
 					{#if data.refuels.length === 0}
 						<tr>
-							<td colspan="9" class="px-3 py-8 text-center text-sm text-zinc-400">
+							<td colspan="10" class="px-3 py-8 text-center text-sm text-zinc-400">
 								No refuels recorded yet.
 							</td>
 						</tr>
@@ -557,6 +602,7 @@
 													<option value="RON">RON</option>
 													<option value="EUR">EUR</option>
 													<option value="UAH">UAH</option>
+													<option value="TRY">TRY</option>
 												</select>
 											</div>
 										</div>
@@ -596,7 +642,7 @@
 											</p>
 										{/if}
 									</td>
-									<td colspan="2" data-calculated="true" aria-label="Calculated after saving"></td>
+									<td colspan="3" data-calculated="true" aria-label="Calculated after saving"></td>
 									<td data-actions="true" class="px-3 py-3 text-right">
 										<form
 											id={editFormId(refuel.id)}
@@ -623,7 +669,7 @@
 								</tr>
 								{#if showUpdateFailure && updateFailure?.refuelId === refuel.id}
 									<tr>
-										<td colspan="9" class="bg-red-950/30 px-3 py-3 text-sm text-red-100">
+										<td colspan="10" class="bg-red-950/30 px-3 py-3 text-sm text-red-100">
 											{updateFailure.error}
 										</td>
 									</tr>
@@ -649,6 +695,13 @@
 									</td>
 									<td data-label="Consumption (L/100 km)" class="px-3 py-3 font-mono">
 										{refuel.litersPer100Km ?? '—'}
+									</td>
+									<td
+										data-label="Fuel cost (EUR / km)"
+										class="whitespace-nowrap px-3 py-3 font-mono"
+										title={refuel.costPerKm?.complete === false ? lowerBoundTitle : undefined}
+									>
+										{displayCostPerKm(refuel.costPerKm)}
 									</td>
 									<td data-actions="true" class="px-3 py-3 text-right">
 										<div class="flex justify-end gap-2">

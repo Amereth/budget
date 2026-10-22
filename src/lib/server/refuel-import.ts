@@ -38,8 +38,8 @@ function parseEntry(value: unknown, index: number) {
 		throw new RefuelImportError(`Entry ${entry}: fuelType must be "lpg" or "benzine".`);
 	}
 	const currency = row.currency === undefined ? 'RON' : row.currency;
-	if (currency !== 'RON' && currency !== 'EUR' && currency !== 'UAH') {
-		throw new RefuelImportError(`Entry ${entry}: currency must be "RON", "EUR", or "UAH".`);
+	if (currency !== 'RON' && currency !== 'EUR' && currency !== 'UAH' && currency !== 'TRY') {
+		throw new RefuelImportError(`Entry ${entry}: currency must be "RON", "EUR", "UAH", or "TRY".`);
 	}
 	const occurredAt = typeof row.occurredAt === 'string' ? row.occurredAt.trim() : '';
 	const date = new Date(`${occurredAt}:00Z`);

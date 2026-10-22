@@ -5,6 +5,8 @@ import {
 	getFuelPricePerLitre,
 	getMileageBounds,
 	getRefuelConsumptionSummary,
+	getRefuelCostSummary,
+	withRefuelCostPerKm,
 	withRefuelStatistics
 } from './refuel';
 
@@ -348,5 +350,91 @@ describe('refuel price helpers', () => {
 			expect(getFuelPriceFromPerLitre(price, volume)).toBeNull();
 			expect(getFuelPricePerLitre(price, volume)).toBeNull();
 		}
+	});
+});
+
+describe('refuel cost per km', () => {
+	type Row = { id: number; occurredAt: string; fuelType: string; mileage: string; priceEur: string | null };
+	const row = (id: number, occurredAt: string, fuelType: string, mileage: string, priceEur: string | null = null): Row =>
+		({ id, occurredAt, fuelType, mileage, priceEur });
+	const costs = (rows: Row[], lpgInstalledOn: string | null = null) =>
+		Object.fromEntries(withRefuelCostPerKm(rows, lpgInstalledOn).map((refuel) => [refuel.id, refuel.costPerKm]));
+
+	// Miles: benzine costs 0.1 EUR/mi over 1000–1400; LPG 0.1 EUR/mi then 0.15 EUR/mi.
+	const concurrent = [
+		row(1, '2026-01-01T09:00', 'benzine', '1000'),
+		row(2, '2026-01-01T10:00', 'lpg', '1000'),
+		row(3, '2026-01-05T10:00', 'lpg', '1200', '20'),
+		row(4, '2026-01-09T10:00', 'lpg', '1400', '30'),
+		row(5, '2026-01-10T10:00', 'benzine', '1400', '40')
+	];
+
+	test('adds the benzine burned alongside LPG over the same distance', () => {
+		expect(costs(concurrent)).toEqual({
+			1: null,
+			2: null,
+			3: { eurPerKm: '0.124', complete: true },
+			4: { eurPerKm: '0.155', complete: true },
+			5: { eurPerKm: '0.140', complete: true }
+		});
+		expect(getRefuelCostSummary(concurrent)).toEqual({
+			years: { '2026': { eurPerKm: '0.140', complete: true } },
+			allTime: { eurPerKm: '0.140', complete: true }
+		});
+	});
+
+	test('is a lower bound while another fuel has not been refilled since', () => {
+		const rows = [...concurrent, row(6, '2026-01-15T10:00', 'lpg', '1600', '20')];
+
+		expect(costs(rows)[6]).toEqual({ eurPerKm: '0.062', complete: false });
+		expect(getRefuelCostSummary(rows).allTime).toEqual({ eurPerKm: '0.114', complete: false });
+	});
+
+	test('prices refills without a price like the same fuel’s priced refills over that distance', () => {
+		const rows = concurrent.map((refuel) => (refuel.id === 4 ? { ...refuel, priceEur: null } : refuel));
+
+		expect(costs(rows)[4]).toBeNull();
+		expect(getRefuelCostSummary(rows).allTime).toEqual({ eurPerKm: '0.124', complete: true });
+	});
+
+	test('starts LPG at its first refuel after installation and splits years by stretch end', () => {
+		const rows = [
+			row(1, '2025-12-01T10:00', 'benzine', '1000'),
+			row(2, '2025-12-20T10:00', 'benzine', '1500', '50'),
+			row(3, '2025-12-25T10:00', 'lpg', '1550', '99'),
+			row(4, '2026-01-02T10:00', 'lpg', '1600'),
+			row(5, '2026-01-10T10:00', 'lpg', '1800', '20'),
+			row(6, '2026-01-11T10:00', 'benzine', '1800', '10')
+		];
+
+		expect(costs(rows, '2026-01-01')).toMatchObject({
+			3: null,
+			5: { eurPerKm: '0.083', complete: true },
+			6: { eurPerKm: '0.062', complete: true }
+		});
+		expect(getRefuelCostSummary(rows, '2026-01-01')).toEqual({
+			years: {
+				'2025': { eurPerKm: '0.062', complete: true },
+				'2026': { eurPerKm: '0.062', complete: true }
+			},
+			allTime: { eurPerKm: '0.062', complete: true }
+		});
+	});
+
+	test('adds a top-up at the same mileage to the refill it completes', () => {
+		const rows = [
+			row(1, '2026-01-01T10:00', 'lpg', '1000'),
+			row(2, '2026-01-02T10:00', 'lpg', '1200', '20'),
+			row(3, '2026-01-02T10:05', 'lpg', '1200', '5')
+		];
+
+		expect(costs(rows)).toEqual({ 1: null, 2: { eurPerKm: '0.078', complete: true }, 3: null });
+	});
+
+	test('has no cost without priced refills', () => {
+		const rows = concurrent.map((refuel) => ({ ...refuel, priceEur: null }));
+
+		expect(Object.values(costs(rows)).every((cost) => cost === null)).toBe(true);
+		expect(getRefuelCostSummary(rows)).toEqual({ years: { '2026': null }, allTime: null });
 	});
 });

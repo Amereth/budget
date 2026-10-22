@@ -446,7 +446,7 @@ export const refuels = sqliteTable(
 		fuelType: text('fuel_type', { enum: ['lpg', 'benzine'] }).notNull(),
 		fuelPrice: text('fuel_price'),
 		volume: text('volume'),
-		currency: text('currency', { enum: ['EUR', 'UAH', 'RON'] }).notNull(),
+		currency: text('currency', { enum: ['EUR', 'UAH', 'RON', 'TRY'] }).notNull(),
 		occurredAt: text('occurred_at').notNull(),
 		mileage: text('mileage').notNull(),
 		createdAt: text('created_at')
@@ -454,6 +454,17 @@ export const refuels = sqliteTable(
 			.default(sql`(datetime('now'))`)
 	},
 	(table) => [index('refuel_car_occurred_at_idx').on(table.carId, table.occurredAt)]
+);
+
+export const exchangeRates = sqliteTable(
+	'exchange_rate',
+	{
+		currency: text('currency').notNull(),
+		date: text('date').notNull(),
+		// Units of the currency per 1 EUR, as last published on or before the date.
+		rate: text('rate').notNull()
+	},
+	(table) => [primaryKey({ columns: [table.currency, table.date] })]
 );
 
 export const maintenanceEvents = sqliteTable(
