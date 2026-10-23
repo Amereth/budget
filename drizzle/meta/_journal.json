@@ -155,6 +155,13 @@
       "when": 1792775723251,
       "tag": "0021_maintenance_mileage",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1792776326145,
+      "tag": "0022_maintenance_optional_total_spent",
+      "breakpoints": true
     }
   ]
 }

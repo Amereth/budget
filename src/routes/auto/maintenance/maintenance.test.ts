@@ -107,7 +107,7 @@ describe('maintenance', () => {
 		]);
 	});
 
-	test.each(['', '-1', 'NaN', 'Infinity', '1e3', '12abc'])('rejects invalid total spent: %s', async (totalSpent) => {
+	test.each(['-1', 'NaN', 'Infinity', '1e3', '12abc'])('rejects invalid total spent: %s', async (totalSpent) => {
 		addCar();
 		expect(await submit({ totalSpent })).toMatchObject({
 			status: 400,
@@ -130,11 +130,14 @@ describe('maintenance', () => {
 		expect(db.select().from(maintenanceEvents).get()?.description).toBe('New tires');
 	});
 
-	test('stores mileage when provided and null when left empty', async () => {
+	test('stores optional fields when provided and null when left empty', async () => {
 		addCar();
 		await submit({ mileage: ' 123456.7 ' });
-		await submit({ mileage: '' });
-		expect(db.select().from(maintenanceEvents).all()).toMatchObject([{ mileage: '123456.7' }, { mileage: null }]);
+		await submit({ totalSpent: '', mileage: '' });
+		expect(db.select().from(maintenanceEvents).all()).toMatchObject([
+			{ totalSpent: '125.50', mileage: '123456.7' },
+			{ totalSpent: null, mileage: null }
+		]);
 	});
 
 	test.each(['0', '-1', 'NaN', '1e3', '12abc'])('rejects invalid mileage: %s', async (mileage) => {

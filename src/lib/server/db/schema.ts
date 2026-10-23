@@ -475,7 +475,7 @@ export const maintenanceEvents = sqliteTable(
 			.notNull()
 			.references(() => cars.id, { onDelete: 'cascade' }),
 		occurredOn: text('occurred_on').notNull(),
-		totalSpent: text('total_spent').notNull(),
+		totalSpent: text('total_spent'),
 		currency: text('currency', { enum: ['EUR', 'UAH', 'RON'] }).notNull(),
 		description: text('description').notNull(),
 		mileage: text('mileage'),

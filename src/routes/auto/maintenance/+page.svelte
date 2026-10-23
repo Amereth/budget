@@ -79,10 +79,9 @@
 					</select>
 				</label>
 				<label class="grid gap-2 text-sm font-medium text-zinc-200">
-					Total spent
+					Total spent (optional)
 					<input
 						name="totalSpent"
-						required
 						inputmode="decimal"
 						value={form?.values?.totalSpent ?? ''}
 						placeholder="0.00"
@@ -166,7 +165,7 @@
 							<td data-label="Description" class="whitespace-pre-wrap break-words px-5 py-4 [overflow-wrap:anywhere]">{event.description}</td>
 							<td data-label="Mileage" class="whitespace-nowrap px-5 py-4 font-mono">{event.mileage ?? '—'}</td>
 							<td data-label="Total spent" class="px-5 py-4 text-right font-mono [overflow-wrap:anywhere]">
-								{event.totalSpent} {event.currency}
+								{event.totalSpent !== null ? `${event.totalSpent} ${event.currency}` : '—'}
 							</td>
 						</tr>
 					{/each}

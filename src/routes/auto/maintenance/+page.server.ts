@@ -59,8 +59,8 @@ export const actions: Actions = {
 			return invalid('Choose a valid date.');
 		}
 		if (
-			!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(values.totalSpent) ||
-			!toAmount(values.totalSpent).isFinite()
+			values.totalSpent &&
+			(!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(values.totalSpent) || !toAmount(values.totalSpent).isFinite())
 		) {
 			return invalid('Total spent must be zero or a positive number.');
 		}
@@ -78,7 +78,13 @@ export const actions: Actions = {
 		}
 
 		db.insert(maintenanceEvents)
-			.values({ ...values, carId, currency: values.currency, mileage: values.mileage || null })
+			.values({
+				...values,
+				carId,
+				currency: values.currency,
+				totalSpent: values.totalSpent || null,
+				mileage: values.mileage || null
+			})
 			.run();
 
 		return { success: 'Maintenance event saved.' };
