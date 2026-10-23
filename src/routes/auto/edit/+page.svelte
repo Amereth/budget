@@ -197,6 +197,12 @@
 							class="border px-3 py-2"
 						/>
 					</label>
+					{#if ukrainian?.storageFilename}
+						<label class="flex items-center gap-3 text-sm text-zinc-200">
+							<input name="removeDocument" type="checkbox" class="h-4 w-4 accent-emerald-500" />
+							Remove current PDF
+						</label>
+					{/if}
 					<button
 						type="submit"
 						disabled={!data.car}
@@ -284,6 +290,12 @@
 							class="border px-3 py-2"
 						/>
 					</label>
+					{#if greenCard?.storageFilename}
+						<label class="flex items-center gap-3 text-sm text-zinc-200">
+							<input name="removeDocument" type="checkbox" class="h-4 w-4 accent-emerald-500" />
+							Remove current PDF
+						</label>
+					{/if}
 					<button
 						type="submit"
 						disabled={!data.car}

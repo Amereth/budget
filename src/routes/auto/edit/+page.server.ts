@@ -99,6 +99,7 @@ export const actions: Actions = {
 		const endsOn = textValue(data, 'endsOn');
 		const fileValue = data.get('document');
 		const file = fileValue instanceof File && fileValue.size > 0 ? fileValue : null;
+		const removeDocument = !file && data.get('removeDocument') === 'on';
 
 		if (!insuranceType) return fail(400, { action: 'insurance', error: 'Invalid insurance type.' });
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) {
@@ -122,7 +123,15 @@ export const actions: Actions = {
 			const now = new Date().toISOString();
 			const documentValues = storedFile
 				? { ...storedFile, uploadedAt: now }
-				: {};
+				: removeDocument
+					? {
+							originalFilename: null,
+							storageFilename: null,
+							mimeType: null,
+							fileSize: null,
+							uploadedAt: null
+						}
+					: {};
 
 			if (existing) {
 				db.update(carInsurance)
@@ -135,7 +144,7 @@ export const actions: Actions = {
 					.run();
 			}
 
-			if (storedFile && existing?.storageFilename) {
+			if ((storedFile || removeDocument) && existing?.storageFilename) {
 				await removeInsurancePdf(existing.storageFilename);
 			}
 		} catch (error) {
