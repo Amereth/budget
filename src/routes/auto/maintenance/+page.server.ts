@@ -43,7 +43,8 @@ export const actions: Actions = {
 			occurredOn: textValue(data, 'occurredOn'),
 			totalSpent: textValue(data, 'totalSpent'),
 			currency: textValue(data, 'currency') || 'RON',
-			description: textValue(data, 'description')
+			description: textValue(data, 'description'),
+			mileage: textValue(data, 'mileage')
 		};
 		const invalid = (error: string) => fail(400, { error, values });
 		const carId = Number(values.carId);
@@ -69,9 +70,15 @@ export const actions: Actions = {
 		if (!values.description) {
 			return invalid('Description is required.');
 		}
+		if (
+			values.mileage &&
+			(!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(values.mileage) || !toAmount(values.mileage).isGreaterThan(0))
+		) {
+			return invalid('Mileage must be a positive number.');
+		}
 
 		db.insert(maintenanceEvents)
-			.values({ ...values, carId, currency: values.currency })
+			.values({ ...values, carId, currency: values.currency, mileage: values.mileage || null })
 			.run();
 
 		return { success: 'Maintenance event saved.' };

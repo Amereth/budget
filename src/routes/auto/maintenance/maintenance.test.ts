@@ -130,6 +130,19 @@ describe('maintenance', () => {
 		expect(db.select().from(maintenanceEvents).get()?.description).toBe('New tires');
 	});
 
+	test('stores mileage when provided and null when left empty', async () => {
+		addCar();
+		await submit({ mileage: ' 123456.7 ' });
+		await submit({ mileage: '' });
+		expect(db.select().from(maintenanceEvents).all()).toMatchObject([{ mileage: '123456.7' }, { mileage: null }]);
+	});
+
+	test.each(['0', '-1', 'NaN', '1e3', '12abc'])('rejects invalid mileage: %s', async (mileage) => {
+		addCar();
+		expect(await submit({ mileage })).toMatchObject({ status: 400, data: { values: { mileage } } });
+		expect(db.select().from(maintenanceEvents).all()).toEqual([]);
+	});
+
 	test('rejects unknown cars, unsupported currencies, empty descriptions, and unauthenticated writes', async () => {
 		const car = addCar();
 		const invalidValues: Record<string, string>[] = [

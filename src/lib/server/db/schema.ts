@@ -478,6 +478,7 @@ export const maintenanceEvents = sqliteTable(
 		totalSpent: text('total_spent').notNull(),
 		currency: text('currency', { enum: ['EUR', 'UAH', 'RON'] }).notNull(),
 		description: text('description').notNull(),
+		mileage: text('mileage'),
 		createdAt: text('created_at')
 			.notNull()
 			.default(sql`(datetime('now'))`)

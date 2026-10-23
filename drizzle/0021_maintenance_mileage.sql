@@ -1,0 +1,1 @@
+ALTER TABLE `maintenance_event` ADD `mileage` text;

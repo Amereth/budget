@@ -101,6 +101,19 @@
 						<option value="UAH">UAH</option>
 					</select>
 				</label>
+				<label class="grid gap-2 text-sm font-medium text-zinc-200">
+					Mileage (optional)
+					<input
+						name="mileage"
+						type="number"
+						min="0"
+						step="any"
+						inputmode="decimal"
+						value={form?.values?.mileage ?? ''}
+						placeholder="123456"
+						class="w-full min-w-0 border px-3 py-2"
+					/>
+				</label>
 				<label class="grid gap-2 text-sm font-medium text-zinc-200 sm:col-span-2">
 					Description
 					<textarea
@@ -139,6 +152,7 @@
 						<th scope="col" class="px-5 py-3 font-medium">Date</th>
 						<th scope="col" class="px-5 py-3 font-medium">Car</th>
 						<th scope="col" class="px-5 py-3 font-medium">Description</th>
+						<th scope="col" class="px-5 py-3 font-medium">Mileage</th>
 						<th scope="col" class="px-5 py-3 text-right font-medium">Total spent</th>
 					</tr>
 				</thead>
@@ -150,6 +164,7 @@
 							</td>
 							<td data-label="Car" class="px-5 py-4">{carLabel(car)}</td>
 							<td data-label="Description" class="whitespace-pre-wrap break-words px-5 py-4 [overflow-wrap:anywhere]">{event.description}</td>
+							<td data-label="Mileage" class="whitespace-nowrap px-5 py-4 font-mono">{event.mileage ?? '—'}</td>
 							<td data-label="Total spent" class="px-5 py-4 text-right font-mono [overflow-wrap:anywhere]">
 								{event.totalSpent} {event.currency}
 							</td>
