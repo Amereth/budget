@@ -2,6 +2,8 @@
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import '@fontsource-variable/inter';
+	import '@fontsource-variable/inter/wght-italic.css';
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
 
