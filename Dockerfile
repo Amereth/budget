@@ -20,6 +20,9 @@ ENV NODE_ENV=production \
     PORT=3000 \
     DATABASE_URL=/app/data/budget.sqlite
 
+# The adapter's default request body limit of 512K is too small for maintenance photos.
+ENV BODY_SIZE_LIMIT=12M
+
 COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile && rm -rf /tmp/*
 

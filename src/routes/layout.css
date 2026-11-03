@@ -303,3 +303,67 @@
 .shadow-xl {
 	box-shadow: var(--app-shadow);
 }
+
+/* Part descriptions: RichText (display) and RichTextEditor (input). */
+.rich-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.rich-text > * + * {
+	margin-top: 0.5rem;
+}
+
+.rich-text ul {
+	padding-left: 1.25rem;
+	list-style: disc;
+}
+
+.rich-text ol {
+	padding-left: 1.25rem;
+	list-style: decimal;
+}
+
+.rich-text a {
+	color: var(--app-purple-deep);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.rich-text code {
+	border-radius: 6px;
+	background: rgba(115, 113, 109, 0.12);
+	padding: 0.05rem 0.3rem;
+	font-family: var(--font-mono);
+	font-size: 0.9em;
+}
+
+.rich-text img {
+	display: block;
+	max-width: 100%;
+	max-height: 14rem;
+	height: auto;
+	border: 1px solid var(--app-border);
+	border-radius: 10px;
+}
+
+.rich-text a:has(> img) {
+	display: inline-block;
+	cursor: zoom-in;
+}
+
+.rich-text-input {
+	min-height: 5rem;
+	padding: 0.5rem 0.75rem;
+	color: var(--app-deep);
+	font-weight: 400;
+	outline: none;
+}
+
+.rich-text-input img.ProseMirror-selectednode {
+	outline: 3px solid rgba(59, 150, 255, 0.4);
+}
+
+.app-shell .rich-text-editor:focus-within {
+	box-shadow: 0 0 0 3px rgba(59, 150, 255, 0.24);
+}

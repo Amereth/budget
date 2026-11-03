@@ -162,6 +162,13 @@
       "when": 1792776326145,
       "tag": "0022_maintenance_optional_total_spent",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1793709538275,
+      "tag": "0023_maintenance_parts",
+      "breakpoints": true
     }
   ]
 }

@@ -486,6 +486,38 @@ export const maintenanceEvents = sqliteTable(
 	(table) => [index('maintenance_event_car_occurred_on_idx').on(table.carId, table.occurredOn)]
 );
 
+// Part names are shared by all cars so a part entered once is suggested everywhere.
+export const carParts = sqliteTable(
+	'car_part',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		normalizedName: text('normalized_name').notNull()
+	},
+	(table) => [uniqueIndex('car_part_normalized_name_idx').on(table.normalizedName)]
+);
+
+export const maintenanceEventParts = sqliteTable(
+	'maintenance_event_part',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		maintenanceEventId: integer('maintenance_event_id')
+			.notNull()
+			.references(() => maintenanceEvents.id, { onDelete: 'cascade' }),
+		partId: integer('part_id')
+			.notNull()
+			.references(() => carParts.id),
+		// In the currency of the maintenance event.
+		price: text('price'),
+		// Sanitized rich text HTML.
+		description: text('description')
+	},
+	(table) => [
+		uniqueIndex('maintenance_event_part_event_part_idx').on(table.maintenanceEventId, table.partId),
+		index('maintenance_event_part_part_idx').on(table.partId)
+	]
+);
+
 export const bucketGroupRelations = relations(bucketGroups, ({ one, many }) => ({
 	parentGroup: one(bucketGroups, {
 		fields: [bucketGroups.parentGroupId],
@@ -642,10 +674,26 @@ export const refuelRelations = relations(refuels, ({ one }) => ({
 	})
 }));
 
-export const maintenanceEventRelations = relations(maintenanceEvents, ({ one }) => ({
+export const maintenanceEventRelations = relations(maintenanceEvents, ({ one, many }) => ({
 	car: one(cars, {
 		fields: [maintenanceEvents.carId],
 		references: [cars.id]
+	}),
+	parts: many(maintenanceEventParts)
+}));
+
+export const carPartRelations = relations(carParts, ({ many }) => ({
+	maintenanceEventParts: many(maintenanceEventParts)
+}));
+
+export const maintenanceEventPartRelations = relations(maintenanceEventParts, ({ one }) => ({
+	maintenanceEvent: one(maintenanceEvents, {
+		fields: [maintenanceEventParts.maintenanceEventId],
+		references: [maintenanceEvents.id]
+	}),
+	part: one(carParts, {
+		fields: [maintenanceEventParts.partId],
+		references: [carParts.id]
 	})
 }));
 
@@ -757,3 +805,9 @@ export type NewRefuel = typeof refuels.$inferInsert;
 
 export type MaintenanceEvent = typeof maintenanceEvents.$inferSelect;
 export type NewMaintenanceEvent = typeof maintenanceEvents.$inferInsert;
+
+export type CarPart = typeof carParts.$inferSelect;
+export type NewCarPart = typeof carParts.$inferInsert;
+
+export type MaintenanceEventPart = typeof maintenanceEventParts.$inferSelect;
+export type NewMaintenanceEventPart = typeof maintenanceEventParts.$inferInsert;

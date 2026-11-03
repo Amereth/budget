@@ -2,11 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { asc, eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 
-import { cars, maintenanceEvents } from '$lib/server/db/schema';
+import { carParts, cars, maintenanceEventParts, maintenanceEvents } from '$lib/server/db/schema';
 
-import type { RequestEvent } from './$types';
+import type { PageServerData, RequestEvent } from './$types';
 
 let db: typeof import('$lib/server/db').db;
 let route: typeof import('./+page.server');
@@ -34,7 +35,9 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+	db.delete(maintenanceEventParts).run();
 	db.delete(maintenanceEvents).run();
+	db.delete(carParts).run();
 	db.delete(cars).run();
 });
 
@@ -47,22 +50,40 @@ function addCar(model = 'Toyota Corolla', isDefault = false) {
 	return db.insert(cars).values({ model, year: 2020, isDefault }).returning().get();
 }
 
-function pageData() {
-	return route.load({} as Parameters<NonNullable<typeof route.load>>[0]);
+async function pageData(search = '') {
+	return (await route.load({
+		url: new URL(`http://localhost/auto/maintenance${search}`)
+	} as Parameters<NonNullable<typeof route.load>>[0])) as PageServerData;
 }
 
-async function submit(values: Record<string, string> = {}, authenticated = true) {
+type FormValues = Record<string, string | string[]>;
+
+function formData(values: FormValues) {
 	const body = new FormData();
-	for (const [key, value] of Object.entries({
+	for (const [key, value] of Object.entries(values)) {
+		for (const item of Array.isArray(value) ? value : [value]) body.append(key, item);
+	}
+	return body;
+}
+
+/** Form fields for part rows, in the shape the parts editor submits them. */
+function partFields(...parts: { name?: string; price?: string; description?: string }[]) {
+	return {
+		partName: parts.map((part) => part.name ?? ''),
+		partPrice: parts.map((part) => part.price ?? ''),
+		partDescription: parts.map((part) => part.description ?? '')
+	};
+}
+
+async function submit(values: FormValues = {}, authenticated = true) {
+	const body = formData({
 		carId: String(db.select().from(cars).get()?.id ?? ''),
 		occurredOn: '2026-09-30',
 		totalSpent: '125.50',
 		currency: 'RON',
 		description: 'Oil and filter change',
 		...values
-	})) {
-		body.set(key, value);
-	}
+	});
 
 	return route.actions.createMaintenance({
 		request: new Request('http://localhost/auto/maintenance?/createMaintenance', {
@@ -73,9 +94,8 @@ async function submit(values: Record<string, string> = {}, authenticated = true)
 	} as RequestEvent);
 }
 
-async function submitUpdate(eventId: number, values: Record<string, string> = {}, authenticated = true) {
-	const body = new FormData();
-	for (const [key, value] of Object.entries({
+async function submitUpdate(eventId: number, values: FormValues = {}, authenticated = true) {
+	const body = formData({
 		eventId: String(eventId),
 		carId: String(db.select().from(cars).get()?.id ?? ''),
 		occurredOn: '2026-10-01',
@@ -84,9 +104,7 @@ async function submitUpdate(eventId: number, values: Record<string, string> = {}
 		description: 'Brake pads',
 		mileage: '120000',
 		...values
-	})) {
-		body.set(key, value);
-	}
+	});
 
 	return route.actions.updateMaintenance({
 		request: new Request('http://localhost/auto/maintenance?/updateMaintenance', {
@@ -247,5 +265,141 @@ describe('maintenance', () => {
 			expect(await submitUpdate(eventId)).toMatchObject({ status: 400 });
 		}
 		expect(db.select().from(maintenanceEvents).get()).toEqual(event);
+	});
+});
+
+describe('maintenance parts', () => {
+	const photo = '/auto/maintenance/images/0f8fad5b-d9cb-469f-a165-70867728950e.jpg';
+
+	function eventParts() {
+		return db
+			.select({
+				maintenanceEventId: maintenanceEventParts.maintenanceEventId,
+				name: carParts.name,
+				price: maintenanceEventParts.price,
+				description: maintenanceEventParts.description
+			})
+			.from(maintenanceEventParts)
+			.innerJoin(carParts, eq(maintenanceEventParts.partId, carParts.id))
+			.orderBy(asc(maintenanceEventParts.id))
+			.all();
+	}
+
+	test('saves parts with the event, ignoring empty rows, and loads them in order', async () => {
+		addCar();
+		expect(
+			await submit(
+				partFields(
+					{ name: '  Oil   filter ', price: ' 45.5 ', description: `<p>Mann W 712</p><img src="${photo}"><p></p><p><br></p>` },
+					{},
+					{ name: 'Oil', description: '<p></p>' }
+				)
+			)
+		).toMatchObject({ success: 'Maintenance event saved.' });
+
+		const [event] = db.select().from(maintenanceEvents).all();
+		expect(eventParts()).toEqual([
+			{
+				maintenanceEventId: event.id,
+				name: 'Oil filter',
+				price: '45.5',
+				description: `<p>Mann W 712</p><img src="${photo}" />`
+			},
+			{ maintenanceEventId: event.id, name: 'Oil', price: null, description: null }
+		]);
+		expect(await pageData()).toMatchObject({
+			parts: [{ name: 'Oil' }, { name: 'Oil filter' }],
+			activePart: null,
+			maintenance: [{ event: { id: event.id }, parts: [{ name: 'Oil filter', price: '45.5' }, { name: 'Oil' }] }]
+		});
+	});
+
+	test('reuses a part across events case-insensitively and keeps its first spelling', async () => {
+		addCar();
+		await submit(partFields({ name: 'Oil' }));
+		await submit(partFields({ name: 'OIL', price: '10' }));
+		expect(db.select().from(carParts).all()).toMatchObject([{ name: 'Oil', normalizedName: 'oil' }]);
+		expect(eventParts().map((part) => part.name)).toEqual(['Oil', 'Oil']);
+	});
+
+	test('sanitizes descriptions: scripts, handlers, foreign images, and unsafe links are removed', async () => {
+		addCar();
+		await submit(
+			partFields({
+				name: 'Oil',
+				description: [
+					'<p onclick="alert(1)">Castrol <b>5W-30</b><script>alert(1)</script></p>',
+					'<p><a href="https://shop.example/oil" target="_self">shop</a> <a href="javascript:alert(1)">bad</a></p>',
+					'<img src="https://tracker.example/x.png"><img src="//tracker.example/x.png">',
+					`<img src="${photo}" onerror="alert(1)">`,
+					'<iframe src="https://evil.example"></iframe><h1>Title</h1>'
+				].join('')
+			})
+		);
+		expect(eventParts()[0].description).toBe(
+			'<p>Castrol <strong>5W-30</strong></p>' +
+				'<p><a href="https://shop.example/oil" target="_blank" rel="noopener noreferrer nofollow">shop</a> ' +
+				'<a target="_blank" rel="noopener noreferrer nofollow">bad</a></p>' +
+				`<img src="${photo}" />Title`
+		);
+	});
+
+	test('rejects unnamed, duplicate, or mispriced parts without saving the event', async () => {
+		addCar();
+		const invalidParts = [
+			[partFields({ price: '10' }), 'Each part needs a name.'],
+			[partFields({ description: '<p>Castrol</p>' }), 'Each part needs a name.'],
+			[partFields({ name: 'Oil' }, { name: ' oil ' }), 'oil is listed more than once.'],
+			[partFields({ name: 'Oil', price: '-1' }), 'Price of Oil must be zero or a positive number.'],
+			[partFields({ name: 'x'.repeat(81) }), 'Part names must be 80 characters or fewer.']
+		] as const;
+		for (const [fields, error] of invalidParts) {
+			expect(await submit(fields)).toMatchObject({ status: 400, data: { error } });
+		}
+		expect(await submit(partFields({ name: 'Oil', price: 'abc', description: '<p>kept</p>' }))).toMatchObject({
+			status: 400,
+			data: { values: { parts: [{ name: 'Oil', price: 'abc', description: '<p>kept</p>' }] } }
+		});
+		expect(db.select().from(maintenanceEvents).all()).toEqual([]);
+		expect(eventParts()).toEqual([]);
+	});
+
+	test('updates replace the parts of an event and failed updates keep them', async () => {
+		addCar();
+		await submit(partFields({ name: 'Oil', price: '50' }, { name: 'Oil filter' }));
+		const event = db.select().from(maintenanceEvents).get()!;
+
+		expect(await submitUpdate(event.id, partFields({ name: 'Oil', price: '-5' }))).toMatchObject({ status: 400 });
+		expect(eventParts().map((part) => part.name)).toEqual(['Oil', 'Oil filter']);
+
+		await submitUpdate(event.id, partFields({ name: 'Air filter', price: '20' }, { name: 'Oil', price: '55' }));
+		expect(eventParts()).toMatchObject([
+			{ name: 'Air filter', price: '20' },
+			{ name: 'Oil', price: '55' }
+		]);
+		// Parts no longer used anywhere stop being suggested.
+		expect((await pageData()).parts.map((part) => part.name)).toEqual(['Air filter', 'Oil']);
+
+		await submitUpdate(event.id);
+		expect(eventParts()).toEqual([]);
+		expect((await pageData()).parts).toEqual([]);
+	});
+
+	test('filters the history to events that changed a part', async () => {
+		addCar();
+		await submit({ occurredOn: '2026-01-10', description: 'Oil change', ...partFields({ name: 'Oil' }, { name: 'Oil filter' }) });
+		await submit({ occurredOn: '2026-03-10', description: 'Brakes', ...partFields({ name: 'Brake pads' }) });
+		await submit({ occurredOn: '2026-06-10', description: 'Oil top-up', ...partFields({ name: 'Oil' }) });
+		const oil = db.select().from(carParts).where(eq(carParts.normalizedName, 'oil')).get()!;
+
+		const filtered = await pageData(`?part=${oil.id}`);
+		expect(filtered.activePart).toEqual({ id: oil.id, name: 'Oil' });
+		expect(filtered.maintenance.map(({ event }) => event.description)).toEqual(['Oil top-up', 'Oil change']);
+
+		for (const search of ['?part=999999', '?part=abc', '']) {
+			const unfiltered = await pageData(search);
+			expect(unfiltered.activePart).toBeNull();
+			expect(unfiltered.maintenance).toHaveLength(3);
+		}
 	});
 });

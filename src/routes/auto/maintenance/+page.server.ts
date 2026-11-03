@@ -4,6 +4,14 @@ import { asc, desc, eq } from 'drizzle-orm';
 import { toAmount } from '$lib/amount';
 import { db } from '$lib/server/db';
 import { cars, maintenanceEvents, type MaintenanceEvent } from '$lib/server/db/schema';
+import {
+	isMoneyAmount,
+	loadPartsByEvent,
+	loadUsedParts,
+	readPartValues,
+	replaceEventParts,
+	validateParts
+} from '$lib/server/maintenance-parts';
 
 import type { Actions, PageServerLoad } from './$types';
 
@@ -31,12 +39,13 @@ function readValues(data: FormData) {
 		totalSpent: textValue(data, 'totalSpent'),
 		currency: textValue(data, 'currency') || 'RON',
 		description: textValue(data, 'description'),
-		mileage: textValue(data, 'mileage')
+		mileage: textValue(data, 'mileage'),
+		parts: readPartValues(data)
 	};
 }
 
 function validate(values: MaintenanceValues) {
-	const invalid = (error: string) => ({ error, event: null });
+	const invalid = (error: string) => ({ error, event: null, parts: null });
 	const carId = Number(values.carId);
 	const { currency } = values;
 
@@ -49,10 +58,7 @@ function validate(values: MaintenanceValues) {
 	if (!isValidDate(values.occurredOn)) {
 		return invalid('Choose a valid date.');
 	}
-	if (
-		values.totalSpent &&
-		(!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(values.totalSpent) || !toAmount(values.totalSpent).isFinite())
-	) {
+	if (values.totalSpent && !isMoneyAmount(values.totalSpent)) {
 		return invalid('Total spent must be zero or a positive number.');
 	}
 	if (!isCurrency(currency)) {
@@ -67,9 +73,12 @@ function validate(values: MaintenanceValues) {
 	) {
 		return invalid('Mileage must be a positive number.');
 	}
+	const { error: partsError, parts } = validateParts(values.parts);
+	if (!parts) return invalid(partsError);
 
 	return {
 		error: null,
+		parts,
 		event: {
 			carId,
 			occurredOn: values.occurredOn,
@@ -81,18 +90,28 @@ function validate(values: MaintenanceValues) {
 	};
 }
 
-export const load: PageServerLoad = () => {
+export const load: PageServerLoad = ({ url }) => {
 	const carRows = db.select().from(cars).orderBy(asc(cars.model), asc(cars.id)).all();
+	const usedParts = loadUsedParts(db);
+	// Unknown or stale part ids show the whole history, like wishlist tag filters.
+	const activePart = usedParts.find((part) => String(part.id) === url.searchParams.get('part')) ?? null;
+	const partsByEvent = loadPartsByEvent(db);
+	const maintenance = db
+		.select({ event: maintenanceEvents, car: cars })
+		.from(maintenanceEvents)
+		.innerJoin(cars, eq(maintenanceEvents.carId, cars.id))
+		.orderBy(desc(maintenanceEvents.occurredOn), desc(maintenanceEvents.id))
+		.all()
+		.map((row) => ({ ...row, parts: partsByEvent.get(row.event.id) ?? [] }));
 
 	return {
 		cars: carRows,
 		selectedCarId: carRows.length === 1 ? String(carRows[0].id) : '',
-		maintenance: db
-			.select({ event: maintenanceEvents, car: cars })
-			.from(maintenanceEvents)
-			.innerJoin(cars, eq(maintenanceEvents.carId, cars.id))
-			.orderBy(desc(maintenanceEvents.occurredOn), desc(maintenanceEvents.id))
-			.all()
+		parts: usedParts,
+		activePart,
+		maintenance: activePart
+			? maintenance.filter(({ parts }) => parts.some((part) => part.partId === activePart.id))
+			: maintenance
 	};
 };
 
@@ -102,10 +121,13 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { action, error: 'Unauthorized.', values: undefined });
 
 		const values = readValues(await request.formData());
-		const { error, event } = validate(values);
+		const { error, event, parts } = validate(values);
 		if (!event) return fail(400, { action, error, values });
 
-		db.insert(maintenanceEvents).values(event).run();
+		db.transaction((tx) => {
+			const { id } = tx.insert(maintenanceEvents).values(event).returning({ id: maintenanceEvents.id }).get();
+			replaceEventParts(tx, id, parts);
+		});
 
 		return { action, success: 'Maintenance event saved.' };
 	},
@@ -125,15 +147,19 @@ export const actions: Actions = {
 			return failUpdate(400, 'Invalid maintenance event.');
 		}
 
-		const { error, event } = validate(values);
+		const { error, event, parts } = validate(values);
 		if (!event) return failUpdate(400, error);
 
-		const updated = db
-			.update(maintenanceEvents)
-			.set(event)
-			.where(eq(maintenanceEvents.id, eventId))
-			.returning({ id: maintenanceEvents.id })
-			.get();
+		const updated = db.transaction((tx) => {
+			const row = tx
+				.update(maintenanceEvents)
+				.set(event)
+				.where(eq(maintenanceEvents.id, eventId))
+				.returning({ id: maintenanceEvents.id })
+				.get();
+			if (row) replaceEventParts(tx, row.id, parts);
+			return row;
+		});
 		if (!updated) return failUpdate(404, 'Maintenance event not found.');
 
 		return { action, eventId, success: 'Maintenance event updated.' };

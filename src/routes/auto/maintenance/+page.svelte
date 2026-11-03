@@ -1,13 +1,19 @@
 <script lang="ts">
+	import AppNavigationLink from '$lib/AppNavigationLink.svelte'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
+	import MaintenancePartsEditor from '$lib/MaintenancePartsEditor.svelte'
+	import RichText from '$lib/RichText.svelte'
 	import Pencil from 'lucide-svelte/icons/pencil'
 	import { onMount } from 'svelte'
 
 	import type { ActionData, PageData } from './$types'
 
 	type MaintenanceEvent = PageData['maintenance'][number]['event']
+	type MaintenancePart = PageData['maintenance'][number]['parts'][number]
 	type EditableField = 'carId' | 'occurredOn' | 'totalSpent' | 'currency' | 'description' | 'mileage'
+
+	const partSuggestionsId = 'maintenance-part-options'
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props()
 	const createForm = $derived(form?.action === 'createMaintenance' ? form : null)
@@ -23,6 +29,8 @@
 			? updateForm.error
 			: null
 	)
+	// Keeps the part filter applied after saving.
+	const filterQuery = $derived(data.activePart ? `&part=${data.activePart.id}` : '')
 	let today = $state('')
 
 	onMount(() => {
@@ -54,6 +62,17 @@
 		}
 		return String(event[field] ?? '')
 	}
+
+	function editParts(event: MaintenanceEvent, parts: MaintenancePart[]) {
+		if (showUpdateFailure && updateForm?.eventId === event.id && updateForm.values) {
+			return updateForm.values.parts
+		}
+		return parts.map((part) => ({
+			name: part.name,
+			price: part.price ?? '',
+			description: part.description ?? ''
+		}))
+	}
 </script>
 
 <svelte:head>
@@ -75,7 +94,7 @@
 	{:else}
 		<form
 			method="POST"
-			action="?/createMaintenance"
+			action={`?/createMaintenance${filterQuery}`}
 			aria-labelledby="add-maintenance-title"
 			class="rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
 		>
@@ -162,6 +181,12 @@
 						class="w-full min-w-0 border px-3 py-2"
 					></textarea>
 				</label>
+				<div class="min-w-0 sm:col-span-2">
+					<MaintenancePartsEditor
+						parts={createForm?.values?.parts ?? [{ name: '', price: '', description: '' }]}
+						suggestionsId={partSuggestionsId}
+					/>
+				</div>
 			</div>
 
 			<button
@@ -177,8 +202,24 @@
 		aria-labelledby="maintenance-history-title"
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
-		<div class="border-b border-zinc-800 px-5 py-4">
+		<div class="grid gap-3 border-b border-zinc-800 px-5 py-4">
 			<h2 id="maintenance-history-title">Maintenance history</h2>
+			{#if data.parts.length > 0}
+				<nav aria-label="Filter maintenance by part" class="flex flex-wrap items-center gap-2 justify-self-start">
+					<AppNavigationLink href="/auto/maintenance" label="All events" active={data.activePart === null}>
+						All events
+					</AppNavigationLink>
+					{#each data.parts as part (part.id)}
+						<AppNavigationLink
+							href={`/auto/maintenance?part=${part.id}`}
+							label={part.name}
+							active={data.activePart?.id === part.id}
+						>
+							{part.name}
+						</AppNavigationLink>
+					{/each}
+				</nav>
+			{/if}
 		</div>
 		{#if unmatchedUpdateError}
 			<p role="alert" class="mx-5 mt-4 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
@@ -207,9 +248,9 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-zinc-800">
-						{#each data.maintenance as { event, car } (event.id)}
+						{#each data.maintenance as { event, car, parts } (event.id)}
 							{#if editingEventId === event.id}
-								<tr class="form-row bg-zinc-950/30 align-top">
+								<tr class="form-row border-b-0 bg-zinc-950/30 align-top">
 									<td data-label="Date" class="px-5 py-4">
 										<label class="sr-only" for={`edit-occurred-on-${event.id}`}>Date</label>
 										<input
@@ -298,7 +339,7 @@
 										<form
 											id={editFormId(event.id)}
 											method="POST"
-											action="?/updateMaintenance"
+											action={`?/updateMaintenance${filterQuery}`}
 											class="flex justify-end gap-2"
 										>
 											<input type="hidden" name="eventId" value={event.id} />
@@ -318,6 +359,18 @@
 										</form>
 									</td>
 								</tr>
+								<tr class="form-row bg-zinc-950/30">
+									<td colspan="6" class="px-5 pb-4">
+										<!-- Capped so the fields stay in view while the wide edit row scrolls sideways. -->
+										<div class="max-w-3xl">
+											<MaintenancePartsEditor
+												form={editFormId(event.id)}
+												parts={editParts(event, parts)}
+												suggestionsId={partSuggestionsId}
+											/>
+										</div>
+									</td>
+								</tr>
 								{#if showUpdateFailure && updateForm?.eventId === event.id}
 									<tr>
 										<td colspan="6" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
@@ -331,7 +384,32 @@
 										<time datetime={event.occurredOn}>{event.occurredOn}</time>
 									</td>
 									<td data-label="Car" class="px-5 py-4">{carLabel(car)}</td>
-									<td data-label="Description" class="whitespace-pre-wrap break-words px-5 py-4 [overflow-wrap:anywhere]">{event.description}</td>
+									<td data-label="Description" class="px-5 py-4 [overflow-wrap:anywhere]">
+										<p class="whitespace-pre-wrap">{event.description}</p>
+										{#if parts.length > 0}
+											<ul aria-label="Parts" class="mt-3 grid gap-2">
+												{#each parts as part (part.partId)}
+													<li class="min-w-0 rounded-md border border-zinc-800 bg-zinc-950/50 px-3 py-2">
+														<div class="flex flex-wrap items-baseline justify-between gap-x-3">
+															<a
+																href={`/auto/maintenance?part=${part.partId}`}
+																title={`Show events with ${part.name}`}
+																class="font-medium text-zinc-100 hover:text-emerald-300 hover:underline"
+															>
+																{part.name}
+															</a>
+															{#if part.price !== null}
+																<span class="font-mono text-zinc-400">{part.price} {event.currency}</span>
+															{/if}
+														</div>
+														{#if part.description}
+															<RichText html={part.description} class="mt-1 text-zinc-400" />
+														{/if}
+													</li>
+												{/each}
+											</ul>
+										{/if}
+									</td>
 									<td data-label="Mileage" class="whitespace-nowrap px-5 py-4 font-mono">{event.mileage ?? '—'}</td>
 									<td data-label="Total spent" class="px-5 py-4 text-right font-mono [overflow-wrap:anywhere]">
 										{event.totalSpent !== null ? `${event.totalSpent} ${event.currency}` : '—'}
@@ -357,6 +435,12 @@
 			</div>
 		{/if}
 	</section>
+
+	<datalist id={partSuggestionsId}>
+		{#each data.parts as part (part.id)}
+			<option value={part.name}></option>
+		{/each}
+	</datalist>
 </AppPage>
 
 <style>
