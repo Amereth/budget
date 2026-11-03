@@ -8,10 +8,12 @@ import {
 	isMoneyAmount,
 	loadPartsByEvent,
 	loadUsedParts,
+	loadUsedTags,
 	readPartValues,
 	replaceEventParts,
 	validateParts
 } from '$lib/server/maintenance-parts';
+import { MAX_RICH_TEXT_LENGTH, sanitizeRichText } from '$lib/server/rich-text';
 
 import type { Actions, PageServerLoad } from './$types';
 
@@ -64,8 +66,12 @@ function validate(values: MaintenanceValues) {
 	if (!isCurrency(currency)) {
 		return invalid('Choose a valid currency.');
 	}
-	if (!values.description) {
+	const description = sanitizeRichText(values.description);
+	if (!description) {
 		return invalid('Description is required.');
+	}
+	if (description.length > MAX_RICH_TEXT_LENGTH) {
+		return invalid('Description is too long.');
 	}
 	if (
 		values.mileage &&
@@ -84,7 +90,7 @@ function validate(values: MaintenanceValues) {
 			occurredOn: values.occurredOn,
 			totalSpent: values.totalSpent || null,
 			currency,
-			description: values.description,
+			description,
 			mileage: values.mileage || null
 		}
 	};
@@ -108,6 +114,7 @@ export const load: PageServerLoad = ({ url }) => {
 		cars: carRows,
 		selectedCarId: carRows.length === 1 ? String(carRows[0].id) : '',
 		parts: usedParts,
+		partTags: loadUsedTags(db),
 		activePart,
 		maintenance: activePart
 			? maintenance.filter(({ parts }) => parts.some((part) => part.partId === activePart.id))

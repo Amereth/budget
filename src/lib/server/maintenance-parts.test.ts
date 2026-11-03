@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 
 import type { db } from './db';
 import * as schema from './db/schema';
-import { loadInstalledParts, replaceEventParts, validateParts, type PartValues } from './maintenance-parts';
+import { loadInstalledParts, loadUsedParts, loadUsedTags, replaceEventParts, validateParts, type PartValues } from './maintenance-parts';
 import { richTextToPlainText } from './rich-text';
 
 let database: typeof db;
@@ -22,7 +22,7 @@ function addCar(model: string) {
 }
 
 function addEvent(carId: number, occurredOn: string, parts: Partial<PartValues>[], extra: { mileage?: string } = {}) {
-	const { parts: valid } = validateParts(parts.map((part) => ({ name: '', price: '', description: '', ...part })));
+	const { parts: valid } = validateParts(parts.map((part) => ({ name: '', tag: '', price: '', description: '', ...part })));
 	if (!valid) throw new Error('Invalid test parts');
 	return database.transaction((tx) => {
 		const { id } = tx
@@ -39,11 +39,11 @@ describe('installed parts', () => {
 	test('lists the latest change of each part per car with how often it was changed', () => {
 		const corolla = addCar('Corolla');
 		const civic = addCar('Civic');
-		addEvent(corolla, '2025-01-10', [{ name: 'Oil', price: '100', description: '<p>Old oil</p>' }, { name: 'Oil filter' }]);
+		addEvent(corolla, '2025-01-10', [{ name: 'Oil', tag: 'Old tag', price: '100', description: '<p>Old oil</p>' }, { name: 'Oil filter' }]);
 		const latestOil = addEvent(
 			corolla,
 			'2026-02-01',
-			[{ name: 'oil', price: '120', description: '<p>Castrol <strong>5W-30</strong></p><img src="/auto/maintenance/images/0f8fad5b-d9cb-469f-a165-70867728950e.jpg">' }],
+			[{ name: 'oil', tag: 'Engine', price: '120', description: '<p>Castrol <strong>5W-30</strong></p><img src="/auto/maintenance/images/0f8fad5b-d9cb-469f-a165-70867728950e.jpg">' }],
 			{ mileage: '150000' }
 		);
 		addEvent(civic, '2025-06-01', [{ name: 'Oil' }]);
@@ -52,6 +52,8 @@ describe('installed parts', () => {
 			{
 				partId: expect.any(Number),
 				name: 'Oil',
+				tagId: expect.any(Number),
+				tag: 'Engine',
 				carId: corolla,
 				maintenanceEventId: latestOil,
 				occurredOn: '2026-02-01',
@@ -63,7 +65,39 @@ describe('installed parts', () => {
 				timesChanged: 2
 			},
 			expect.objectContaining({ name: 'Oil', carId: civic, occurredOn: '2025-06-01', timesChanged: 1, summary: '' }),
-			expect.objectContaining({ name: 'Oil filter', carId: corolla, occurredOn: '2025-01-10', hasPhotos: false })
+			expect.objectContaining({ name: 'Oil filter', carId: corolla, occurredOn: '2025-01-10', hasPhotos: false, tag: null })
+		]);
+	});
+
+	test('tags are reused case-insensitively and each part suggests the tag of its latest change', () => {
+		const car = addCar('Corolla');
+		addEvent(car, '2026-03-01', [{ name: 'Oil', tag: 'Engine' }, { name: 'Brake pads', tag: 'Front' }]);
+		addEvent(car, '2025-01-01', [{ name: 'Oil', tag: 'Old' }, { name: 'Air filter', tag: 'ENGINE' }]);
+		addEvent(car, '2026-01-01', [{ name: 'Wipers' }]);
+
+		expect(database.select().from(schema.carPartTags).all()).toMatchObject([
+			{ name: 'Engine', normalizedName: 'engine' },
+			{ name: 'Front', normalizedName: 'front' },
+			{ name: 'Old', normalizedName: 'old' }
+		]);
+		expect(loadUsedParts(database)).toEqual([
+			{ id: expect.any(Number), name: 'Air filter', tag: 'Engine' },
+			{ id: expect.any(Number), name: 'Brake pads', tag: 'Front' },
+			{ id: expect.any(Number), name: 'Oil', tag: 'Engine' },
+			{ id: expect.any(Number), name: 'Wipers', tag: null }
+		]);
+		expect(loadUsedTags(database).map((tag) => tag.name)).toEqual(['Engine', 'Front', 'Old']);
+	});
+
+	test('validates tags and ignores rows that are entirely empty', () => {
+		const part = (values: Partial<PartValues>) => ({ name: '', tag: '', price: '', description: '', ...values });
+		expect(validateParts([part({ tag: 'Engine' })])).toEqual({ error: 'Each part needs a name.', parts: null });
+		expect(validateParts([part({ name: 'Oil', tag: 'x'.repeat(81) })])).toEqual({
+			error: 'Tag of Oil must be 80 characters or fewer.',
+			parts: null
+		});
+		expect(validateParts([part({}), part({ name: 'Oil', tag: 'Engine' })]).parts).toEqual([
+			{ name: 'Oil', normalizedName: 'oil', tag: { name: 'Engine', normalizedName: 'engine' }, price: null, description: null }
 		]);
 	});
 

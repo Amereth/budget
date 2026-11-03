@@ -16,11 +16,9 @@
 		label: string
 		/** Initial HTML. The editor owns the content afterwards. */
 		value?: string
-		/** Id of the form to submit with, when the editor is not inside it. */
-		form?: string
 	}
 
-	let { name, label, value = '', form }: Props = $props()
+	let { name, label, value = '' }: Props = $props()
 
 	let html = $state(untrack(() => value))
 	let editorElement: HTMLDivElement
@@ -168,7 +166,7 @@
 		<input bind:this={fileInput} type="file" accept="image/*" multiple hidden onchange={choosePhotos} />
 	</div>
 	<div bind:this={editorElement}></div>
-	<input type="hidden" {name} {form} value={html} />
+	<input type="hidden" {name} value={html} />
 </div>
 
 {#if uploadsInProgress > 0}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppNavigationLink from '$lib/AppNavigationLink.svelte'
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import ChevronRight from 'lucide-svelte/icons/chevron-right'
@@ -34,15 +35,29 @@
 		aria-labelledby="installed-parts-title"
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
-		<div class="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4">
-			<div>
-				<h2 id="installed-parts-title">Installed parts</h2>
-				<p class="mt-1 text-sm text-zinc-400">The last time each part was changed.</p>
+		<div class="grid gap-3 border-b border-zinc-800 px-5 py-4">
+			<div class="flex items-center justify-between gap-3">
+				<div>
+					<h2 id="installed-parts-title">Installed parts</h2>
+					<p class="mt-1 text-sm text-zinc-400">The last time each part was changed.</p>
+				</div>
+				<span class="text-sm text-zinc-400">{data.parts.length}</span>
 			</div>
-			<span class="text-sm text-zinc-400">{data.parts.length}</span>
+			{#if data.tags.length > 0}
+				<nav aria-label="Filter parts by tag" class="flex flex-wrap items-center gap-2 justify-self-start">
+					<AppNavigationLink href="/auto/parts" label="All parts" active={data.activeTag === null}>
+						All parts
+					</AppNavigationLink>
+					{#each data.tags as tag (tag.id)}
+						<AppNavigationLink href={`/auto/parts?tag=${tag.id}`} label={tag.name} active={data.activeTag?.id === tag.id}>
+							{tag.name}
+						</AppNavigationLink>
+					{/each}
+				</nav>
+			{/if}
 		</div>
 
-		{#if data.parts.length === 0}
+		{#if data.totalParts === 0}
 			<div class="px-5 py-8 text-center text-sm text-zinc-400">
 				<p>No parts recorded yet.</p>
 				<a href="/auto/maintenance" class="mt-2 inline-block font-semibold text-emerald-300 underline">
@@ -60,7 +75,12 @@
 						>
 							<div class="grid min-w-0 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
 								<div class="min-w-0">
-									<p class="truncate font-medium text-zinc-100 group-hover:text-emerald-300">{part.name}</p>
+									<p class="flex min-w-0 items-baseline gap-2">
+										<span class="truncate font-medium text-zinc-100 group-hover:text-emerald-300">{part.name}</span>
+										{#if part.tag}
+											<span class="shrink-0 rounded-md border border-zinc-700 px-1.5 text-xs text-zinc-400">{part.tag}</span>
+										{/if}
+									</p>
 									{#if part.summary || part.hasPhotos}
 										<p class="flex min-w-0 items-center gap-1.5 text-sm text-zinc-400">
 											{#if part.hasPhotos}

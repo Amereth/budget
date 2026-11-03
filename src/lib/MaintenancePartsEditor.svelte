@@ -4,24 +4,35 @@
 	import Trash2 from 'lucide-svelte/icons/trash-2'
 	import { untrack } from 'svelte'
 
-	type PartValues = { name: string; price: string; description: string }
+	type PartValues = { name: string; tag: string; price: string; description: string }
 
 	type Props = {
 		/** Initial rows. */
 		parts: PartValues[]
+		/** Previously used parts with the tag of their latest change. */
+		knownParts: { name: string; tag: string | null }[]
 		/** Id of the <datalist> with previously used part names. */
 		suggestionsId: string
-		/** Id of the form to submit with, when the fields are not inside it. */
-		form?: string
+		/** Id of the <datalist> with previously used tags. */
+		tagSuggestionsId: string
 	}
 
-	let { parts, suggestionsId, form }: Props = $props()
+	let { parts, knownParts, suggestionsId, tagSuggestionsId }: Props = $props()
 
 	let nextRowId = 0
 	let rows = $state(untrack(() => parts).map((part) => ({ ...part, id: nextRowId++ })))
+	const latestTags = $derived(
+		new Map(knownParts.flatMap((part) => (part.tag ? [[part.name.toLowerCase(), part.tag] as const] : [])))
+	)
 
 	function addPart() {
-		rows.push({ name: '', price: '', description: '', id: nextRowId++ })
+		rows.push({ name: '', tag: '', price: '', description: '', id: nextRowId++ })
+	}
+
+	// Choosing a known part brings back its last tag, unless a tag was already entered.
+	function suggestTag(row: (typeof rows)[number]) {
+		if (row.tag) return
+		row.tag = latestTags.get(row.name.trim().replace(/\s+/g, ' ').toLowerCase()) ?? ''
 	}
 
 	function removePart(id: number) {
@@ -36,13 +47,13 @@
 
 	{#each rows as row, index (row.id)}
 		<div class="grid min-w-0 gap-3 rounded-md border border-zinc-800 bg-zinc-950/50 p-3">
-			<div class="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto]">
+			<div class="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_9rem_auto]">
 				<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
 					Part
 					<input
 						name="partName"
-						{form}
 						bind:value={row.name}
+						onchange={() => suggestTag(row)}
 						list={suggestionsId}
 						maxlength="80"
 						autocomplete="off"
@@ -51,10 +62,21 @@
 					/>
 				</label>
 				<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
+					Tag (optional)
+					<input
+						name="partTag"
+						bind:value={row.tag}
+						list={tagSuggestionsId}
+						maxlength="80"
+						autocomplete="off"
+						placeholder="Engine"
+						class="w-full min-w-0 border px-3 py-2"
+					/>
+				</label>
+				<label class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200">
 					Price (optional)
 					<input
 						name="partPrice"
-						{form}
 						bind:value={row.price}
 						inputmode="decimal"
 						placeholder="0.00"
@@ -75,7 +97,6 @@
 				<span aria-hidden="true">Description (optional)</span>
 				<RichTextEditor
 					name="partDescription"
-					{form}
 					value={row.description}
 					label={`Description of ${row.name || `part ${index + 1}`}`}
 				/>

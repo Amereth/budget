@@ -497,6 +497,16 @@ export const carParts = sqliteTable(
 	(table) => [uniqueIndex('car_part_normalized_name_idx').on(table.normalizedName)]
 );
 
+export const carPartTags = sqliteTable(
+	'car_part_tag',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		name: text('name').notNull(),
+		normalizedName: text('normalized_name').notNull()
+	},
+	(table) => [uniqueIndex('car_part_tag_normalized_name_idx').on(table.normalizedName)]
+);
+
 export const maintenanceEventParts = sqliteTable(
 	'maintenance_event_part',
 	{
@@ -510,11 +520,14 @@ export const maintenanceEventParts = sqliteTable(
 		// In the currency of the maintenance event.
 		price: text('price'),
 		// Sanitized rich text HTML.
-		description: text('description')
+		description: text('description'),
+		// Belongs to this replacement, so retagging a part never rewrites its history.
+		tagId: integer('tag_id').references(() => carPartTags.id)
 	},
 	(table) => [
 		uniqueIndex('maintenance_event_part_event_part_idx').on(table.maintenanceEventId, table.partId),
-		index('maintenance_event_part_part_idx').on(table.partId)
+		index('maintenance_event_part_part_idx').on(table.partId),
+		index('maintenance_event_part_tag_idx').on(table.tagId)
 	]
 );
 
@@ -686,6 +699,10 @@ export const carPartRelations = relations(carParts, ({ many }) => ({
 	maintenanceEventParts: many(maintenanceEventParts)
 }));
 
+export const carPartTagRelations = relations(carPartTags, ({ many }) => ({
+	maintenanceEventParts: many(maintenanceEventParts)
+}));
+
 export const maintenanceEventPartRelations = relations(maintenanceEventParts, ({ one }) => ({
 	maintenanceEvent: one(maintenanceEvents, {
 		fields: [maintenanceEventParts.maintenanceEventId],
@@ -694,6 +711,10 @@ export const maintenanceEventPartRelations = relations(maintenanceEventParts, ({
 	part: one(carParts, {
 		fields: [maintenanceEventParts.partId],
 		references: [carParts.id]
+	}),
+	tag: one(carPartTags, {
+		fields: [maintenanceEventParts.tagId],
+		references: [carPartTags.id]
 	})
 }));
 
@@ -808,6 +829,9 @@ export type NewMaintenanceEvent = typeof maintenanceEvents.$inferInsert;
 
 export type CarPart = typeof carParts.$inferSelect;
 export type NewCarPart = typeof carParts.$inferInsert;
+
+export type CarPartTag = typeof carPartTags.$inferSelect;
+export type NewCarPartTag = typeof carPartTags.$inferInsert;
 
 export type MaintenanceEventPart = typeof maintenanceEventParts.$inferSelect;
 export type NewMaintenanceEventPart = typeof maintenanceEventParts.$inferInsert;

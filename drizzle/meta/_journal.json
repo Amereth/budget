@@ -169,6 +169,20 @@
       "when": 1793709538275,
       "tag": "0023_maintenance_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1793711167792,
+      "tag": "0024_maintenance_rich_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1793711878703,
+      "tag": "0025_maintenance_part_tags",
+      "breakpoints": true
     }
   ]
 }

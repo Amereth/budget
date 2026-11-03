@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asc, eq } from 'drizzle-orm';
@@ -67,9 +67,10 @@ function formData(values: FormValues) {
 }
 
 /** Form fields for part rows, in the shape the parts editor submits them. */
-function partFields(...parts: { name?: string; price?: string; description?: string }[]) {
+function partFields(...parts: { name?: string; tag?: string; price?: string; description?: string }[]) {
 	return {
 		partName: parts.map((part) => part.name ?? ''),
+		partTag: parts.map((part) => part.tag ?? ''),
 		partPrice: parts.map((part) => part.price ?? ''),
 		partDescription: parts.map((part) => part.description ?? '')
 	};
@@ -81,7 +82,7 @@ async function submit(values: FormValues = {}, authenticated = true) {
 		occurredOn: '2026-09-30',
 		totalSpent: '125.50',
 		currency: 'RON',
-		description: 'Oil and filter change',
+		description: '<p>Oil and filter change</p>',
 		...values
 	});
 
@@ -101,7 +102,7 @@ async function submitUpdate(eventId: number, values: FormValues = {}, authentica
 		occurredOn: '2026-10-01',
 		totalSpent: '200',
 		currency: 'EUR',
-		description: 'Brake pads',
+		description: '<p>Brake pads</p>',
 		mileage: '120000',
 		...values
 	});
@@ -131,19 +132,19 @@ describe('maintenance', () => {
 			success: 'Maintenance event saved.'
 		});
 		expect(db.select().from(maintenanceEvents).all()).toMatchObject([
-			{ carId: secondCar.id, occurredOn: '2026-09-30', totalSpent: '125.50', currency: 'EUR', description: 'Oil and filter change' }
+			{ carId: secondCar.id, occurredOn: '2026-09-30', totalSpent: '125.50', currency: 'EUR', description: '<p>Oil and filter change</p>' }
 		]);
 	});
 
-	test('preserves exact amounts and multiline descriptions, and shows newest events first', async () => {
+	test('preserves exact amounts and rich text descriptions, and shows newest events first', async () => {
 		const car = addCar();
-		const description = 'Changed oil\nReplaced filter';
+		const description = '<p>Changed <strong>oil</strong></p><ul><li><p>Replaced filter</p></li></ul>';
 		await submit({ occurredOn: '2026-09-29' });
 		await submit({ totalSpent: '9007199254740993.12', description });
-		await submit({ totalSpent: '0', description: 'Warranty service' });
+		await submit({ totalSpent: '0', description: '<p>Warranty service</p>' });
 		const loaded = await pageData();
 		expect(loaded?.maintenance).toMatchObject([
-			{ event: { totalSpent: '0', description: 'Warranty service' }, car },
+			{ event: { totalSpent: '0', description: '<p>Warranty service</p>' }, car },
 			{ event: { totalSpent: '9007199254740993.12', description }, car },
 			{ event: { occurredOn: '2026-09-29' }, car }
 		]);
@@ -153,7 +154,7 @@ describe('maintenance', () => {
 		addCar();
 		expect(await submit({ totalSpent })).toMatchObject({
 			status: 400,
-			data: { values: { totalSpent, description: 'Oil and filter change' } }
+			data: { values: { totalSpent, description: '<p>Oil and filter change</p>' } }
 		});
 		expect(db.select().from(maintenanceEvents).all()).toEqual([]);
 	});
@@ -164,12 +165,22 @@ describe('maintenance', () => {
 		expect(db.select().from(maintenanceEvents).all()).toEqual([]);
 	});
 
-	test('accepts leap days and trims the description', async () => {
+	test('accepts leap days and sanitizes the description', async () => {
 		addCar();
-		expect(await submit({ occurredOn: '2024-02-29', description: '  New tires  ' })).toMatchObject({
-			success: 'Maintenance event saved.'
-		});
-		expect(db.select().from(maintenanceEvents).get()?.description).toBe('New tires');
+		expect(
+			await submit({
+				occurredOn: '2024-02-29',
+				description: '  <p onclick="alert(1)">New <b>tires</b><script>alert(1)</script></p><p></p>  '
+			})
+		).toMatchObject({ success: 'Maintenance event saved.' });
+		expect(db.select().from(maintenanceEvents).get()?.description).toBe('<p>New <strong>tires</strong></p>');
+	});
+
+	test('accepts a description that is only a photo', async () => {
+		addCar();
+		const description = '<img src="/auto/maintenance/images/0f8fad5b-d9cb-469f-a165-70867728950e.jpg" />';
+		expect(await submit({ description })).toMatchObject({ success: 'Maintenance event saved.' });
+		expect(db.select().from(maintenanceEvents).get()?.description).toBe(description);
 	});
 
 	test('stores optional fields when provided and null when left empty', async () => {
@@ -193,7 +204,10 @@ describe('maintenance', () => {
 		const invalidValues: Record<string, string>[] = [
 			{ carId: String(car.id + 1) },
 			{ currency: 'USD' },
-			{ description: '  ' }
+			{ description: '  ' },
+			{ description: '<p></p><p><br></p>' },
+			{ description: '<script>alert(1)</script>' },
+			{ description: '<img src="https://tracker.example/x.png">' }
 		];
 		for (const values of invalidValues) {
 			expect(await submit(values)).toMatchObject({ status: 400 });
@@ -206,11 +220,11 @@ describe('maintenance', () => {
 		addCar('Toyota Corolla');
 		const secondCar = addCar('Honda Civic');
 		await submit();
-		await submit({ description: 'Untouched' });
+		await submit({ description: '<p>Untouched</p>' });
 		const [event, other] = db.select().from(maintenanceEvents).all();
 
 		expect(
-			await submitUpdate(event.id, { carId: String(secondCar.id), description: '  Brake pads\nDiscs  ' })
+			await submitUpdate(event.id, { carId: String(secondCar.id), description: '  <p>Brake pads</p><p>Discs</p>  ' })
 		).toMatchObject({ action: 'updateMaintenance', eventId: event.id, success: 'Maintenance event updated.' });
 		expect(db.select().from(maintenanceEvents).all()).toEqual([
 			{
@@ -219,7 +233,7 @@ describe('maintenance', () => {
 				occurredOn: '2026-10-01',
 				totalSpent: '200',
 				currency: 'EUR',
-				description: 'Brake pads\nDiscs',
+				description: '<p>Brake pads</p><p>Discs</p>',
 				mileage: '120000'
 			},
 			other
@@ -268,6 +282,22 @@ describe('maintenance', () => {
 	});
 });
 
+describe('rich text description migration', () => {
+	test('turns plain text descriptions into escaped paragraphs', () => {
+		const car = addCar();
+		const insert = (description: string) =>
+			db.insert(maintenanceEvents).values({ carId: car.id, occurredOn: '2026-01-01', currency: 'RON', description }).run();
+		insert('Changed oil\r\nReplaced <filter> & "seal"');
+		insert('Single line');
+
+		db.$client.exec(readFileSync('drizzle/0024_maintenance_rich_description.sql', 'utf8'));
+		expect(db.select({ description: maintenanceEvents.description }).from(maintenanceEvents).all()).toEqual([
+			{ description: '<p>Changed oil</p><p>Replaced &lt;filter&gt; &amp; "seal"</p>' },
+			{ description: '<p>Single line</p>' }
+		]);
+	});
+});
+
 describe('maintenance parts', () => {
 	const photo = '/auto/maintenance/images/0f8fad5b-d9cb-469f-a165-70867728950e.jpg';
 
@@ -312,6 +342,24 @@ describe('maintenance parts', () => {
 			activePart: null,
 			maintenance: [{ event: { id: event.id }, parts: [{ name: 'Oil filter', price: '45.5' }, { name: 'Oil' }] }]
 		});
+	});
+
+	test('saves part tags and loads them with the history and as suggestions', async () => {
+		addCar();
+		await submit(partFields({ name: 'Oil', tag: '  Engine   oil ' }, { name: 'Oil filter', tag: 'engine OIL' }, { name: 'Wipers' }));
+		expect(await pageData()).toMatchObject({
+			parts: [
+				{ name: 'Oil', tag: 'Engine oil' },
+				{ name: 'Oil filter', tag: 'Engine oil' },
+				{ name: 'Wipers', tag: null }
+			],
+			partTags: [{ name: 'Engine oil' }],
+			maintenance: [{ parts: [{ name: 'Oil', tag: 'Engine oil' }, { name: 'Oil filter', tag: 'Engine oil' }, { name: 'Wipers', tag: null }] }]
+		});
+
+		const event = db.select().from(maintenanceEvents).get()!;
+		await submitUpdate(event.id, partFields({ name: 'Oil' }));
+		expect(await pageData()).toMatchObject({ parts: [{ name: 'Oil', tag: null }], partTags: [] });
 	});
 
 	test('reuses a part across events case-insensitively and keeps its first spelling', async () => {
@@ -387,14 +435,14 @@ describe('maintenance parts', () => {
 
 	test('filters the history to events that changed a part', async () => {
 		addCar();
-		await submit({ occurredOn: '2026-01-10', description: 'Oil change', ...partFields({ name: 'Oil' }, { name: 'Oil filter' }) });
-		await submit({ occurredOn: '2026-03-10', description: 'Brakes', ...partFields({ name: 'Brake pads' }) });
-		await submit({ occurredOn: '2026-06-10', description: 'Oil top-up', ...partFields({ name: 'Oil' }) });
+		await submit({ occurredOn: '2026-01-10', description: '<p>Oil change</p>', ...partFields({ name: 'Oil' }, { name: 'Oil filter' }) });
+		await submit({ occurredOn: '2026-03-10', description: '<p>Brakes</p>', ...partFields({ name: 'Brake pads' }) });
+		await submit({ occurredOn: '2026-06-10', description: '<p>Oil top-up</p>', ...partFields({ name: 'Oil' }) });
 		const oil = db.select().from(carParts).where(eq(carParts.normalizedName, 'oil')).get()!;
 
 		const filtered = await pageData(`?part=${oil.id}`);
-		expect(filtered.activePart).toEqual({ id: oil.id, name: 'Oil' });
-		expect(filtered.maintenance.map(({ event }) => event.description)).toEqual(['Oil top-up', 'Oil change']);
+		expect(filtered.activePart).toEqual({ id: oil.id, name: 'Oil', tag: null });
+		expect(filtered.maintenance.map(({ event }) => event.description)).toEqual(['<p>Oil top-up</p>', '<p>Oil change</p>']);
 
 		for (const search of ['?part=999999', '?part=abc', '']) {
 			const unfiltered = await pageData(search);

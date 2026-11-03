@@ -4,34 +4,62 @@
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import MaintenancePartsEditor from '$lib/MaintenancePartsEditor.svelte'
 	import RichText from '$lib/RichText.svelte'
+	import RichTextEditor from '$lib/RichTextEditor.svelte'
 	import Pencil from 'lucide-svelte/icons/pencil'
-	import { onMount } from 'svelte'
+	import { onMount, tick, untrack } from 'svelte'
 
 	import type { ActionData, PageData } from './$types'
 
-	type MaintenanceEvent = PageData['maintenance'][number]['event']
-	type MaintenancePart = PageData['maintenance'][number]['parts'][number]
-	type EditableField = 'carId' | 'occurredOn' | 'totalSpent' | 'currency' | 'description' | 'mileage'
+	type MaintenanceRow = PageData['maintenance'][number]
+	type FormValues = {
+		carId: string
+		occurredOn: string
+		totalSpent: string
+		currency: string
+		description: string
+		mileage: string
+		parts: { name: string; tag: string; price: string; description: string }[]
+	}
 
 	const partSuggestionsId = 'maintenance-part-options'
+	const tagSuggestionsId = 'maintenance-part-tag-options'
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props()
-	const createForm = $derived(form?.action === 'createMaintenance' ? form : null)
-	const updateForm = $derived(form?.action === 'updateMaintenance' ? form : null)
-	// A failed save reloads the page; reopen that row with the submitted values.
-	const initialFailedEventId = (() =>
-		form?.action === 'updateMaintenance' && form.error ? (form.eventId ?? null) : null)()
-	let editingEventId = $state<number | null>(initialFailedEventId)
-	let showUpdateFailure = $state(initialFailedEventId !== null)
-	// Failures that cannot be shown next to a row, e.g. the event was deleted meanwhile.
-	const unmatchedUpdateError = $derived(
-		updateForm?.error && !data.maintenance.some(({ event }) => event.id === updateForm.eventId)
-			? updateForm.error
-			: null
+	let formElement = $state<HTMLFormElement>()
+	let formTitle = $state<HTMLHeadingElement>()
+	let today = $state('')
+
+	// Saving reloads the page. A failed update reopens the form with what was submitted.
+	let editing = $state<{ eventId: number; values: FormValues } | null>(
+		untrack(() =>
+			form?.action === 'updateMaintenance' && form.error && form.eventId && form.values
+				? { eventId: form.eventId, values: form.values }
+				: null
+		)
+	)
+	let message = $state(
+		untrack(() =>
+			form?.error
+				? { text: form.error, isError: true }
+				: form?.success
+					? { text: form.success, isError: false }
+					: null
+		)
+	)
+	const formValues = $derived<FormValues>(
+		editing?.values ??
+			(form?.action === 'createMaintenance' ? form.values : undefined) ?? {
+				carId: data.selectedCarId,
+				occurredOn: today,
+				totalSpent: '',
+				currency: 'RON',
+				description: '',
+				mileage: '',
+				parts: [{ name: '', tag: '', price: '', description: '' }]
+			}
 	)
 	// Keeps the part filter applied after saving.
 	const filterQuery = $derived(data.activePart ? `&part=${data.activePart.id}` : '')
-	let today = $state('')
 
 	onMount(() => {
 		const now = new Date()
@@ -42,36 +70,33 @@
 		return `${car.model} · ${car.year}${car.registrationNumber ? ` · ${car.registrationNumber}` : ''}`
 	}
 
-	function startEditing(eventId: number) {
-		showUpdateFailure = false
-		editingEventId = eventId
+	async function startEditing({ event, parts }: MaintenanceRow) {
+		message = null
+		editing = {
+			eventId: event.id,
+			values: {
+				carId: String(event.carId),
+				occurredOn: event.occurredOn,
+				totalSpent: event.totalSpent ?? '',
+				currency: event.currency,
+				description: event.description,
+				mileage: event.mileage ?? '',
+				parts: parts.map((part) => ({
+					name: part.name,
+					tag: part.tag ?? '',
+					price: part.price ?? '',
+					description: part.description ?? ''
+				}))
+			}
+		}
+		await tick()
+		formElement?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+		formTitle?.focus({ preventScroll: true })
 	}
 
 	function stopEditing() {
-		showUpdateFailure = false
-		editingEventId = null
-	}
-
-	function editFormId(eventId: number) {
-		return `edit-maintenance-${eventId}`
-	}
-
-	function editValue(event: MaintenanceEvent, field: EditableField) {
-		if (showUpdateFailure && updateForm?.eventId === event.id && updateForm.values) {
-			return updateForm.values[field]
-		}
-		return String(event[field] ?? '')
-	}
-
-	function editParts(event: MaintenanceEvent, parts: MaintenancePart[]) {
-		if (showUpdateFailure && updateForm?.eventId === event.id && updateForm.values) {
-			return updateForm.values.parts
-		}
-		return parts.map((part) => ({
-			name: part.name,
-			price: part.price ?? '',
-			description: part.description ?? ''
-		}))
+		message = null
+		editing = null
 	}
 </script>
 
@@ -93,108 +118,114 @@
 		</section>
 	{:else}
 		<form
+			bind:this={formElement}
 			method="POST"
-			action={`?/createMaintenance${filterQuery}`}
-			aria-labelledby="add-maintenance-title"
-			class="rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
+			action={editing ? `?/updateMaintenance${filterQuery}` : `?/createMaintenance${filterQuery}`}
+			aria-labelledby="maintenance-form-title"
+			class="scroll-mt-6 rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
 		>
-			<h2 id="add-maintenance-title">Add maintenance event</h2>
+			<h2 id="maintenance-form-title" bind:this={formTitle} tabindex="-1" class="outline-none">
+				{editing ? 'Edit maintenance event' : 'Add maintenance event'}
+			</h2>
 
-			{#if createForm?.error}
+			{#if message?.isError}
 				<p role="alert" class="mt-4 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
-					{createForm.error}
+					{message.text}
 				</p>
-			{:else if createForm?.success}
+			{:else if message}
 				<p role="status" class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-100">
-					{createForm.success}
+					{message.text}
 				</p>
 			{/if}
 
-			<div class="mt-4 grid gap-4 sm:grid-cols-2">
-				<label class="grid gap-2 text-sm font-medium text-zinc-200">
-					Date
-					<input
-						name="occurredOn"
-						type="date"
-						required
-						value={createForm?.values?.occurredOn ?? today}
-						class="w-full min-w-0 border px-3 py-2"
-					/>
-				</label>
-				<label class="grid gap-2 text-sm font-medium text-zinc-200">
-					Car
-					<select
-						name="carId"
-						required
-						value={createForm?.values?.carId ?? data.selectedCarId}
-						class="w-full min-w-0 border px-3 py-2"
-					>
-						<option value="" disabled>Choose a car</option>
-						{#each data.cars as car (car.id)}
-							<option value={String(car.id)}>{carLabel(car)}</option>
-						{/each}
-					</select>
-				</label>
-				<label class="grid gap-2 text-sm font-medium text-zinc-200">
-					Total spent (optional)
-					<input
-						name="totalSpent"
-						inputmode="decimal"
-						value={createForm?.values?.totalSpent ?? ''}
-						placeholder="0.00"
-						class="w-full min-w-0 border px-3 py-2"
-					/>
-				</label>
-				<label class="grid gap-2 text-sm font-medium text-zinc-200">
-					Currency
-					<select
-						name="currency"
-						value={createForm?.values?.currency ?? 'RON'}
-						class="w-full min-w-0 border px-3 py-2"
-					>
-						<option value="RON">RON</option>
-						<option value="EUR">EUR</option>
-						<option value="UAH">UAH</option>
-					</select>
-				</label>
-				<label class="grid gap-2 text-sm font-medium text-zinc-200">
-					Mileage (optional)
-					<input
-						name="mileage"
-						type="number"
-						min="0"
-						step="any"
-						inputmode="decimal"
-						value={createForm?.values?.mileage ?? ''}
-						placeholder="123456"
-						class="w-full min-w-0 border px-3 py-2"
-					/>
-				</label>
-				<label class="grid gap-2 text-sm font-medium text-zinc-200 sm:col-span-2">
-					Description
-					<textarea
-						name="description"
-						required
-						rows="3"
-						value={createForm?.values?.description ?? ''}
-						placeholder="Oil and filter change"
-						class="w-full min-w-0 border px-3 py-2"
-					></textarea>
-				</label>
-				<div class="min-w-0 sm:col-span-2">
-					<MaintenancePartsEditor
-						parts={createForm?.values?.parts ?? [{ name: '', price: '', description: '' }]}
-						suggestionsId={partSuggestionsId}
-					/>
+			<!-- Remount the fields for each event so the rich text editors start from its values. -->
+			{#key editing?.eventId}
+				{#if editing}
+					<input type="hidden" name="eventId" value={editing.eventId} />
+				{/if}
+				<div class="mt-4 grid gap-4 sm:grid-cols-2">
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Date
+						<input
+							name="occurredOn"
+							type="date"
+							required
+							value={formValues.occurredOn}
+							class="w-full min-w-0 border px-3 py-2"
+						/>
+					</label>
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Car
+						<select name="carId" required value={formValues.carId} class="w-full min-w-0 border px-3 py-2">
+							<option value="" disabled>Choose a car</option>
+							{#each data.cars as car (car.id)}
+								<option value={String(car.id)}>{carLabel(car)}</option>
+							{/each}
+						</select>
+					</label>
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Total spent (optional)
+						<input
+							name="totalSpent"
+							inputmode="decimal"
+							value={formValues.totalSpent}
+							placeholder="0.00"
+							class="w-full min-w-0 border px-3 py-2"
+						/>
+					</label>
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Currency
+						<select name="currency" value={formValues.currency} class="w-full min-w-0 border px-3 py-2">
+							<option value="RON">RON</option>
+							<option value="EUR">EUR</option>
+							<option value="UAH">UAH</option>
+						</select>
+					</label>
+					<label class="grid gap-2 text-sm font-medium text-zinc-200">
+						Mileage (optional)
+						<input
+							name="mileage"
+							type="number"
+							min="0"
+							step="any"
+							inputmode="decimal"
+							value={formValues.mileage}
+							placeholder="123456"
+							class="w-full min-w-0 border px-3 py-2"
+						/>
+					</label>
+					<div class="grid min-w-0 gap-2 text-sm font-medium text-zinc-200 sm:col-span-2">
+						<span aria-hidden="true">Description</span>
+						<RichTextEditor name="description" label="Description" value={formValues.description} />
+					</div>
+					<div class="min-w-0 sm:col-span-2">
+						<MaintenancePartsEditor
+							parts={formValues.parts}
+							knownParts={data.parts}
+							suggestionsId={partSuggestionsId}
+							{tagSuggestionsId}
+						/>
+					</div>
 				</div>
-			</div>
+			{/key}
 
-			<button
-				type="submit"
-				class="mt-5 rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white transition hover:bg-emerald-600"
-			>
-				Add maintenance
-			</button>
+			<div class="mt-5 flex flex-wrap gap-3">
+				<button
+					type="submit"
+					class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white transition hover:bg-emerald-600"
+				>
+					{editing ? 'Save changes' : 'Add maintenance'}
+				</button>
+				{#if editing}
+					<button
+						type="button"
+						onclick={stopEditing}
+						class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 transition hover:border-zinc-500"
+					>
+						Cancel
+					</button>
+				{/if}
+			</div>
 		</form>
 	{/if}
 
@@ -221,15 +252,6 @@
 				</nav>
 			{/if}
 		</div>
-		{#if unmatchedUpdateError}
-			<p role="alert" class="mx-5 mt-4 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
-				{unmatchedUpdateError}
-			</p>
-		{:else if updateForm?.success}
-			<p role="status" class="mx-5 mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-100">
-				{updateForm.success}
-			</p>
-		{/if}
 		{#if data.maintenance.length === 0}
 			<p class="px-5 py-8 text-center text-sm text-zinc-400">No maintenance events recorded yet.</p>
 		{:else}
@@ -248,149 +270,21 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-zinc-800">
-						{#each data.maintenance as { event, car, parts } (event.id)}
-							{#if editingEventId === event.id}
-								<tr class="form-row border-b-0 bg-zinc-950/30 align-top">
-									<td data-label="Date" class="px-5 py-4">
-										<label class="sr-only" for={`edit-occurred-on-${event.id}`}>Date</label>
-										<input
-											id={`edit-occurred-on-${event.id}`}
-											name="occurredOn"
-											form={editFormId(event.id)}
-											type="date"
-											required
-											value={editValue(event, 'occurredOn')}
-											class="w-full min-w-0 border px-2 py-1.5 md:min-w-36"
-										/>
-									</td>
-									<td data-label="Car" class="px-5 py-4">
-										<label class="sr-only" for={`edit-car-${event.id}`}>Car</label>
-										<select
-											id={`edit-car-${event.id}`}
-											name="carId"
-											form={editFormId(event.id)}
-											required
-											value={editValue(event, 'carId')}
-											class="w-full min-w-0 border px-2 py-1.5 md:min-w-40"
-										>
-											{#each data.cars as option (option.id)}
-												<option value={String(option.id)}>{carLabel(option)}</option>
-											{/each}
-										</select>
-									</td>
-									<td data-label="Description" class="px-5 py-4">
-										<label class="sr-only" for={`edit-description-${event.id}`}>Description</label>
-										<textarea
-											id={`edit-description-${event.id}`}
-											name="description"
-											form={editFormId(event.id)}
-											required
-											rows="3"
-											value={editValue(event, 'description')}
-											class="w-full min-w-0 border px-2 py-1.5 md:min-w-48"
-										></textarea>
-									</td>
-									<td data-label="Mileage" class="px-5 py-4">
-										<label class="sr-only" for={`edit-mileage-${event.id}`}>Mileage</label>
-										<input
-											id={`edit-mileage-${event.id}`}
-											name="mileage"
-											form={editFormId(event.id)}
-											type="number"
-											min="0"
-											step="any"
-											inputmode="decimal"
-											value={editValue(event, 'mileage')}
-											placeholder="Optional"
-											class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
-										/>
-									</td>
-									<td data-label="Total spent" class="px-5 py-4">
-										<div class="grid min-w-0 grid-cols-[minmax(6rem,1fr)_5rem] gap-2 md:min-w-48">
-											<div>
-												<label class="sr-only" for={`edit-total-spent-${event.id}`}>Total spent</label>
-												<input
-													id={`edit-total-spent-${event.id}`}
-													name="totalSpent"
-													form={editFormId(event.id)}
-													inputmode="decimal"
-													value={editValue(event, 'totalSpent')}
-													placeholder="Optional"
-													class="w-full min-w-0 border px-2 py-1.5"
-												/>
-											</div>
-											<div>
-												<label class="sr-only" for={`edit-currency-${event.id}`}>Currency</label>
-												<select
-													id={`edit-currency-${event.id}`}
-													name="currency"
-													form={editFormId(event.id)}
-													value={editValue(event, 'currency')}
-													class="w-full min-w-0 border px-2 py-1.5"
-												>
-													<option value="RON">RON</option>
-													<option value="EUR">EUR</option>
-													<option value="UAH">UAH</option>
-												</select>
-											</div>
-										</div>
-									</td>
-									<td data-actions="true" class="px-5 py-4 text-right">
-										<form
-											id={editFormId(event.id)}
-											method="POST"
-											action={`?/updateMaintenance${filterQuery}`}
-											class="flex justify-end gap-2"
-										>
-											<input type="hidden" name="eventId" value={event.id} />
-											<button
-												type="submit"
-												class="h-9 rounded-md bg-emerald-400 px-3 font-semibold !text-white hover:bg-emerald-500"
-											>
-												Save
-											</button>
-											<button
-												type="button"
-												onclick={stopEditing}
-												class="h-9 rounded-md border border-zinc-700 px-3 font-semibold text-zinc-300 hover:border-zinc-500"
-											>
-												Cancel
-											</button>
-										</form>
-									</td>
-								</tr>
-								<tr class="form-row bg-zinc-950/30">
-									<td colspan="6" class="px-5 pb-4">
-										<!-- Capped so the fields stay in view while the wide edit row scrolls sideways. -->
-										<div class="max-w-3xl">
-											<MaintenancePartsEditor
-												form={editFormId(event.id)}
-												parts={editParts(event, parts)}
-												suggestionsId={partSuggestionsId}
-											/>
-										</div>
-									</td>
-								</tr>
-								{#if showUpdateFailure && updateForm?.eventId === event.id}
-									<tr>
-										<td colspan="6" class="bg-red-950/30 px-5 py-3 text-sm text-red-100">
-											<p role="alert">{updateForm.error}</p>
-										</td>
-									</tr>
-								{/if}
-							{:else}
-								<tr class="align-top">
-									<td data-label="Date" class="whitespace-nowrap px-5 py-4">
-										<time datetime={event.occurredOn}>{event.occurredOn}</time>
-									</td>
-									<td data-label="Car" class="px-5 py-4">{carLabel(car)}</td>
-									<td data-label="Description" class="px-5 py-4 [overflow-wrap:anywhere]">
-										<p class="whitespace-pre-wrap">{event.description}</p>
-										{#if parts.length > 0}
-											<ul aria-label="Parts" class="mt-3 grid gap-2">
-												{#each parts as part (part.partId)}
-													<li class="min-w-0 rounded-md border border-zinc-800 bg-zinc-950/50 px-3 py-2">
-														<div class="flex flex-wrap items-baseline justify-between gap-x-3">
+						{#each data.maintenance as row (row.event.id)}
+							{@const { event, car, parts } = row}
+							<tr class={`align-top ${editing?.eventId === event.id ? 'bg-emerald-950/60' : ''}`}>
+								<td data-label="Date" class="whitespace-nowrap px-5 py-4">
+									<time datetime={event.occurredOn}>{event.occurredOn}</time>
+								</td>
+								<td data-label="Car" class="px-5 py-4">{carLabel(car)}</td>
+								<td data-label="Description" class="px-5 py-4 [overflow-wrap:anywhere]">
+									<RichText html={event.description} />
+									{#if parts.length > 0}
+										<ul aria-label="Parts" class="mt-3 grid gap-2">
+											{#each parts as part (part.partId)}
+												<li class="min-w-0 rounded-md border border-zinc-800 bg-zinc-950/50 px-3 py-2">
+													<div class="flex flex-wrap items-baseline justify-between gap-x-3">
+														<span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
 															<a
 																href={`/auto/maintenance?part=${part.partId}`}
 																title={`Show events with ${part.name}`}
@@ -398,37 +292,40 @@
 															>
 																{part.name}
 															</a>
-															{#if part.price !== null}
-																<span class="font-mono text-zinc-400">{part.price} {event.currency}</span>
+															{#if part.tag}
+																<span class="rounded-md border border-zinc-700 px-1.5 text-xs text-zinc-400">{part.tag}</span>
 															{/if}
-														</div>
-														{#if part.description}
-															<RichText html={part.description} class="mt-1 text-zinc-400" />
+														</span>
+														{#if part.price !== null}
+															<span class="font-mono text-zinc-400">{part.price} {event.currency}</span>
 														{/if}
-													</li>
-												{/each}
-											</ul>
-										{/if}
-									</td>
-									<td data-label="Mileage" class="whitespace-nowrap px-5 py-4 font-mono">{event.mileage ?? '—'}</td>
-									<td data-label="Total spent" class="px-5 py-4 text-right font-mono [overflow-wrap:anywhere]">
-										{event.totalSpent !== null ? `${event.totalSpent} ${event.currency}` : '—'}
-									</td>
-									<td data-actions="true" class="px-5 py-3 text-right">
-										<div class="flex justify-end">
-											<button
-												type="button"
-												aria-label={`Edit maintenance from ${event.occurredOn}`}
-												title="Edit maintenance"
-												onclick={() => startEditing(event.id)}
-												class="grid h-9 w-9 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-											>
-												<Pencil class="h-4 w-4" aria-hidden="true" />
-											</button>
-										</div>
-									</td>
-								</tr>
-							{/if}
+													</div>
+													{#if part.description}
+														<RichText html={part.description} class="mt-1 text-zinc-400" />
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									{/if}
+								</td>
+								<td data-label="Mileage" class="whitespace-nowrap px-5 py-4 font-mono">{event.mileage ?? '—'}</td>
+								<td data-label="Total spent" class="px-5 py-4 text-right font-mono [overflow-wrap:anywhere]">
+									{event.totalSpent !== null ? `${event.totalSpent} ${event.currency}` : '—'}
+								</td>
+								<td data-actions="true" class="px-5 py-3 text-right">
+									<div class="flex justify-end">
+										<button
+											type="button"
+											aria-label={`Edit maintenance from ${event.occurredOn}`}
+											title="Edit maintenance"
+											onclick={() => startEditing(row)}
+											class="grid h-9 w-9 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+										>
+											<Pencil class="h-4 w-4" aria-hidden="true" />
+										</button>
+									</div>
+								</td>
+							</tr>
 						{/each}
 					</tbody>
 				</table>
@@ -439,6 +336,11 @@
 	<datalist id={partSuggestionsId}>
 		{#each data.parts as part (part.id)}
 			<option value={part.name}></option>
+		{/each}
+	</datalist>
+	<datalist id={tagSuggestionsId}>
+		{#each data.partTags as tag (tag.id)}
+			<option value={tag.name}></option>
 		{/each}
 	</datalist>
 </AppPage>
