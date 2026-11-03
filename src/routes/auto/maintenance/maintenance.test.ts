@@ -73,6 +73,30 @@ async function submit(values: Record<string, string> = {}, authenticated = true)
 	} as RequestEvent);
 }
 
+async function submitUpdate(eventId: number, values: Record<string, string> = {}, authenticated = true) {
+	const body = new FormData();
+	for (const [key, value] of Object.entries({
+		eventId: String(eventId),
+		carId: String(db.select().from(cars).get()?.id ?? ''),
+		occurredOn: '2026-10-01',
+		totalSpent: '200',
+		currency: 'EUR',
+		description: 'Brake pads',
+		mileage: '120000',
+		...values
+	})) {
+		body.set(key, value);
+	}
+
+	return route.actions.updateMaintenance({
+		request: new Request('http://localhost/auto/maintenance?/updateMaintenance', {
+			method: 'POST',
+			body
+		}),
+		locals: { user: authenticated ? { id: 'test-user' } : null }
+	} as RequestEvent);
+}
+
 describe('maintenance', () => {
 	test('handles no cars and preselects the only car even when it is not the default', async () => {
 		expect(await pageData()).toMatchObject({ cars: [], selectedCarId: '', maintenance: [] });
@@ -158,5 +182,70 @@ describe('maintenance', () => {
 		}
 		expect(await submit({}, false)).toMatchObject({ status: 401 });
 		expect(db.select().from(maintenanceEvents).all()).toEqual([]);
+	});
+
+	test('updates every field of an event, including moving it to another car', async () => {
+		addCar('Toyota Corolla');
+		const secondCar = addCar('Honda Civic');
+		await submit();
+		await submit({ description: 'Untouched' });
+		const [event, other] = db.select().from(maintenanceEvents).all();
+
+		expect(
+			await submitUpdate(event.id, { carId: String(secondCar.id), description: '  Brake pads\nDiscs  ' })
+		).toMatchObject({ action: 'updateMaintenance', eventId: event.id, success: 'Maintenance event updated.' });
+		expect(db.select().from(maintenanceEvents).all()).toEqual([
+			{
+				...event,
+				carId: secondCar.id,
+				occurredOn: '2026-10-01',
+				totalSpent: '200',
+				currency: 'EUR',
+				description: 'Brake pads\nDiscs',
+				mileage: '120000'
+			},
+			other
+		]);
+	});
+
+	test('clears optional fields on update', async () => {
+		addCar();
+		await submit({ mileage: '1000' });
+		const event = db.select().from(maintenanceEvents).get()!;
+		await submitUpdate(event.id, { totalSpent: '', mileage: '' });
+		expect(db.select().from(maintenanceEvents).get()).toMatchObject({ totalSpent: null, mileage: null });
+	});
+
+	test('rejects invalid updates and returns the submitted values without changing the event', async () => {
+		const car = addCar();
+		await submit();
+		const event = db.select().from(maintenanceEvents).get()!;
+		const invalidValues: Record<string, string>[] = [
+			{ carId: String(car.id + 1) },
+			{ occurredOn: '2026-02-30' },
+			{ totalSpent: '-1' },
+			{ currency: 'USD' },
+			{ description: '' },
+			{ mileage: '0' }
+		];
+		for (const values of invalidValues) {
+			expect(await submitUpdate(event.id, values)).toMatchObject({
+				status: 400,
+				data: { action: 'updateMaintenance', eventId: event.id, values }
+			});
+		}
+		expect(await submitUpdate(event.id, {}, false)).toMatchObject({ status: 401 });
+		expect(db.select().from(maintenanceEvents).get()).toEqual(event);
+	});
+
+	test('rejects updates to missing or malformed events', async () => {
+		addCar();
+		await submit();
+		const event = db.select().from(maintenanceEvents).get()!;
+		expect(await submitUpdate(event.id + 1)).toMatchObject({ status: 404 });
+		for (const eventId of [0, -1, Number.NaN]) {
+			expect(await submitUpdate(eventId)).toMatchObject({ status: 400 });
+		}
+		expect(db.select().from(maintenanceEvents).get()).toEqual(event);
 	});
 });
