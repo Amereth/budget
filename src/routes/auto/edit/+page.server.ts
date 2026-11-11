@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 
+import { toAmount } from '$lib/amount';
 import { removeInsurancePdf, storeInsurancePdf } from '$lib/server/auto-storage';
 import { db } from '$lib/server/db';
 import { carInsurance, cars } from '$lib/server/db/schema';
@@ -21,6 +22,10 @@ function getDefaultCar() {
 
 function parseInsuranceType(value: string): InsuranceType | null {
 	return insuranceTypes.find((type) => type === value) ?? null;
+}
+
+function isDecimal(value: string) {
+	return /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value);
 }
 
 function isValidDate(value: string) {
@@ -51,6 +56,8 @@ export const actions: Actions = {
 		const vin = textValue(data, 'vin').toUpperCase();
 		const registrationNumber = textValue(data, 'registrationNumber').toUpperCase();
 		const lpgInstalledOn = textValue(data, 'lpgInstalledOn');
+		const lpgInstalledMileage = textValue(data, 'lpgInstalledMileage');
+		const lpgModeBenzineShare = textValue(data, 'lpgModeBenzineShare');
 		const maximumYear = new Date().getFullYear() + 1;
 
 		if (!model) return fail(400, { action: 'car', error: 'Model is required.' });
@@ -67,6 +74,12 @@ export const actions: Actions = {
 		if (lpgInstalledOn && !isValidDate(lpgInstalledOn)) {
 			return fail(400, { action: 'car', error: 'Choose a valid LPG installation date.' });
 		}
+		if (lpgInstalledMileage && (!isDecimal(lpgInstalledMileage) || !toAmount(lpgInstalledMileage).isGreaterThan(0))) {
+			return fail(400, { action: 'car', error: 'LPG installation mileage must be a positive number.' });
+		}
+		if (lpgModeBenzineShare && (!isDecimal(lpgModeBenzineShare) || !toAmount(lpgModeBenzineShare).isLessThan(100))) {
+			return fail(400, { action: 'car', error: 'Benzine share must be a percentage from 0 to below 100.' });
+		}
 
 		const car = getDefaultCar();
 		const values = {
@@ -75,6 +88,8 @@ export const actions: Actions = {
 			vin,
 			registrationNumber,
 			lpgInstalledOn: lpgInstalledOn || null,
+			lpgInstalledMileage: lpgInstalledMileage || null,
+			lpgModeBenzineShare: lpgModeBenzineShare || null,
 			updatedAt: new Date().toISOString()
 		};
 

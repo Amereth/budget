@@ -93,6 +93,19 @@ describe('bulk refuel import', () => {
 		])).toBe(2);
 	});
 
+	test('rejects LPG entries below the installation mileage but keeps benzine history', () => {
+		database.update(schema.cars).set({ lpgInstalledMileage: '1050' }).run();
+		expect(() => save([
+			refuel({ fuelType: 'benzine', occurredAt: '2026-01-01T10:00', mileage: '1000' }),
+			refuel({ mileage: '1049.9' })
+		])).toThrow('Entry 2: mileage is below the LPG installation mileage (1050).');
+		expect(saved()).toEqual([]);
+		expect(save([
+			refuel({ fuelType: 'benzine', occurredAt: '2026-01-01T10:00', mileage: '1000' }),
+			refuel({ mileage: '1050' })
+		])).toBe(2);
+	});
+
 	test('checks mileage against earlier and later saved refuels without changing existing data', () => {
 		save([
 			refuel({ occurredAt: '2026-01-01T10:00', mileage: '1000' }),

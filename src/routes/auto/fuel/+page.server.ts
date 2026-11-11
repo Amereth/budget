@@ -8,11 +8,15 @@ import {
 	getMileageBounds,
 	getRefuelConsumptionSummary,
 	getRefuelCostSummary,
+	getTransitionPlacementProblem,
+	getTransitionProblem,
 	withRefuelCostPerKm,
-	withRefuelStatistics
+	withRefuelStatistics,
+	withTransitionStatistics,
+	type FuelContext
 } from '$lib/refuel';
 import { db } from '$lib/server/db';
-import { cars, refuels } from '$lib/server/db/schema';
+import { benzineTransitions, cars, refuels, type Car } from '$lib/server/db/schema';
 import { getEurRates, toEur } from '$lib/server/exchange-rates';
 import { importRefuels, RefuelImportError } from '$lib/server/refuel-import';
 
@@ -33,6 +37,50 @@ function isPositiveDecimal(value: string) {
 
 function isCurrency(value: string) {
 	return value === 'EUR' || value === 'UAH' || value === 'RON' || value === 'TRY';
+}
+
+function getTransitions(carId: number) {
+	return db
+		.select({ id: benzineTransitions.id, mileage: benzineTransitions.mileage })
+		.from(benzineTransitions)
+		.where(eq(benzineTransitions.carId, carId))
+		.all();
+}
+
+function getRefuelTimeline(carId: number) {
+	return db
+		.select({ id: refuels.id, fuelType: refuels.fuelType, occurredAt: refuels.occurredAt, mileage: refuels.mileage })
+		.from(refuels)
+		.where(eq(refuels.carId, carId))
+		.all();
+}
+
+function getFuelContext(car: Car, transitions = getTransitions(car.id)): FuelContext {
+	return {
+		lpgInstalledOn: car.lpgInstalledOn,
+		lpgInstalledMileage: car.lpgInstalledMileage,
+		lpgModeBenzineShare: car.lpgModeBenzineShare,
+		transitions
+	};
+}
+
+type RefuelTimeline = { id: number; fuelType: string; occurredAt: string; mileage: string }[];
+
+// Refuel edits may not break a valid set of transitions, but an already broken one does not block them.
+function getNewTransitionProblem(car: Car, before: RefuelTimeline, after: RefuelTimeline) {
+	const context = getFuelContext(car);
+	return getTransitionProblem(before, context) ? null : getTransitionProblem(after, context);
+}
+
+function getLpgInstallationError(car: Car, fuelType: string, occurredAt: string, mileage: string) {
+	if (fuelType !== 'lpg') return null;
+	if (car.lpgInstalledOn && occurredAt.slice(0, 10) < car.lpgInstalledOn) {
+		return `LPG refuels cannot be dated before the installation date (${car.lpgInstalledOn}).`;
+	}
+	if (car.lpgInstalledMileage && toAmount(mileage).isLessThan(car.lpgInstalledMileage)) {
+		return `LPG refuels cannot have a mileage below the installation mileage (${car.lpgInstalledMileage}).`;
+	}
+	return null;
 }
 
 function localNow() {
@@ -62,10 +110,9 @@ export const load: PageServerLoad = async () => {
 		...refuel,
 		priceEur: toEur(rates, refuel.fuelPrice, refuel.currency, refuel.occurredAt.slice(0, 10))
 	}));
-	const refuelHistory = withRefuelCostPerKm(
-		withRefuelStatistics(pricedRows, car?.lpgInstalledOn),
-		car?.lpgInstalledOn
-	).map((refuel) => ({
+	const transitions = car ? getTransitions(car.id) : [];
+	const context = car ? getFuelContext(car, transitions) : {};
+	const refuelHistory = withRefuelCostPerKm(withRefuelStatistics(pricedRows, context), context).map((refuel) => ({
 		...refuel,
 		pricePerLitre: getFuelPricePerLitre(refuel.fuelPrice, refuel.volume)
 	}));
@@ -73,8 +120,9 @@ export const load: PageServerLoad = async () => {
 	return {
 		car,
 		refuels: refuelHistory,
-		consumptionSummary: getRefuelConsumptionSummary(refuelHistory),
-		costSummary: getRefuelCostSummary(pricedRows, car?.lpgInstalledOn),
+		transitions: withTransitionStatistics(transitions, refuelRows, context),
+		consumptionSummary: getRefuelConsumptionSummary(pricedRows, context),
+		costSummary: getRefuelCostSummary(pricedRows, context),
 		exchangeRatesUnavailable: unavailable
 	};
 };
@@ -154,12 +202,8 @@ export const actions: Actions = {
 				error: 'Choose a valid date and time.'
 			});
 		}
-		if (fuelTypeValue === 'lpg' && car.lpgInstalledOn && occurredAt.slice(0, 10) < car.lpgInstalledOn) {
-			return fail(400, {
-				action: 'createRefuel' as const,
-				error: `LPG refuels cannot be dated before the installation date (${car.lpgInstalledOn}).`
-			});
-		}
+		const installationError = getLpgInstallationError(car, fuelTypeValue, occurredAt, mileage);
+		if (installationError) return fail(400, { action: 'createRefuel' as const, error: installationError });
 
 		const mileageBounds = getMileageBounds(
 			db
@@ -255,9 +299,8 @@ export const actions: Actions = {
 		if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(values.occurredAt)) {
 			return failUpdate(400, 'Choose a valid date and time.');
 		}
-		if (values.fuelType === 'lpg' && car.lpgInstalledOn && values.occurredAt.slice(0, 10) < car.lpgInstalledOn) {
-			return failUpdate(400, `LPG refuels cannot be dated before the installation date (${car.lpgInstalledOn}).`);
-		}
+		const installationError = getLpgInstallationError(car, values.fuelType, values.occurredAt, values.mileage);
+		if (installationError) return failUpdate(400, installationError);
 
 		if (values.mileage !== existing.mileage || values.occurredAt !== existing.occurredAt) {
 			const mileageBounds = getMileageBounds(
@@ -283,6 +326,18 @@ export const actions: Actions = {
 				);
 			}
 		}
+
+		const timeline = getRefuelTimeline(car.id);
+		const transitionProblem = getNewTransitionProblem(
+			car,
+			timeline,
+			timeline.map((refuel) =>
+				refuel.id === refuelId
+					? { ...refuel, fuelType: values.fuelType, occurredAt: values.occurredAt, mileage: values.mileage }
+					: refuel
+			)
+		);
+		if (transitionProblem) return failUpdate(400, `This change is blocked. ${transitionProblem}`);
 
 		db.update(refuels)
 			.set({
@@ -314,6 +369,15 @@ export const actions: Actions = {
 			return failDelete(400, 'Invalid refuel entry.');
 		}
 
+		const timeline = getRefuelTimeline(car.id);
+		if (!timeline.some((refuel) => refuel.id === refuelId)) return failDelete(404, 'Refuel entry not found.');
+		const transitionProblem = getNewTransitionProblem(
+			car,
+			timeline,
+			timeline.filter((refuel) => refuel.id !== refuelId)
+		);
+		if (transitionProblem) return failDelete(400, `This refuel cannot be deleted. ${transitionProblem}`);
+
 		const deleted = db
 			.delete(refuels)
 			.where(and(eq(refuels.id, refuelId), eq(refuels.carId, car.id)))
@@ -322,5 +386,81 @@ export const actions: Actions = {
 		if (!deleted) return failDelete(404, 'Refuel entry not found.');
 
 		return { action: 'deleteRefuel' as const, refuelId, success: 'Refuel deleted.' };
+	},
+
+	createTransition: async ({ request, locals }) => {
+		const failCreate = (status: number, error: string) =>
+			fail(status, { action: 'createTransition' as const, error });
+		if (!locals.user) return failCreate(401, 'Unauthorized.');
+
+		const car = getDefaultCar();
+		if (!car) return failCreate(400, 'Add the default car before recording fuel.');
+
+		const data = await request.formData();
+		const mileage = textValue(data, 'mileage');
+		if (!isPositiveDecimal(mileage)) return failCreate(400, 'Mileage must be a positive number.');
+
+		const transitionProblem = getTransitionPlacementProblem(getRefuelTimeline(car.id), getFuelContext(car), mileage);
+		if (transitionProblem) return failCreate(400, transitionProblem);
+
+		db.insert(benzineTransitions).values({ carId: car.id, mileage }).run();
+
+		return { action: 'createTransition' as const, success: 'Transition to benzine saved.' };
+	},
+
+	updateTransition: async ({ request, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Unauthorized.' });
+
+		const car = getDefaultCar();
+		if (!car) return fail(400, { error: 'Car not found.' });
+
+		const data = await request.formData();
+		const transitionId = Number(textValue(data, 'transitionId'));
+		const mileage = textValue(data, 'mileage');
+		const failUpdate = (status: number, error: string) =>
+			fail(status, { action: 'updateTransition' as const, transitionId, error, values: { mileage } });
+
+		if (!Number.isSafeInteger(transitionId) || transitionId <= 0) {
+			return failUpdate(400, 'Invalid transition entry.');
+		}
+		const context = getFuelContext(car);
+		if (!context.transitions?.some((transition) => transition.id === transitionId)) {
+			return failUpdate(404, 'Transition entry not found.');
+		}
+		if (!isPositiveDecimal(mileage)) return failUpdate(400, 'Mileage must be a positive number.');
+
+		const transitionProblem = getTransitionPlacementProblem(getRefuelTimeline(car.id), context, mileage, transitionId);
+		if (transitionProblem) return failUpdate(400, transitionProblem);
+
+		db.update(benzineTransitions)
+			.set({ mileage })
+			.where(and(eq(benzineTransitions.id, transitionId), eq(benzineTransitions.carId, car.id)))
+			.run();
+
+		return { action: 'updateTransition' as const, transitionId, success: 'Transition updated.' };
+	},
+
+	deleteTransition: async ({ request, locals }) => {
+		const failDelete = (status: number, error: string) =>
+			fail(status, { action: 'deleteTransition' as const, error });
+		if (!locals.user) return failDelete(401, 'Unauthorized.');
+
+		const car = getDefaultCar();
+		if (!car) return failDelete(400, 'Car not found.');
+
+		const data = await request.formData();
+		const transitionId = Number(textValue(data, 'transitionId'));
+		if (!Number.isSafeInteger(transitionId) || transitionId <= 0) {
+			return failDelete(400, 'Invalid transition entry.');
+		}
+
+		const deleted = db
+			.delete(benzineTransitions)
+			.where(and(eq(benzineTransitions.id, transitionId), eq(benzineTransitions.carId, car.id)))
+			.returning({ id: benzineTransitions.id })
+			.get();
+		if (!deleted) return failDelete(404, 'Transition entry not found.');
+
+		return { action: 'deleteTransition' as const, transitionId, success: 'Transition deleted.' };
 	}
 };

@@ -3,9 +3,13 @@
 	import AppPage from '$lib/AppPage.svelte'
 	import AppPageHeader from '$lib/AppPageHeader.svelte'
 	import {
+		findTransitionWindow,
+		getFuelHistory,
 		getFuelPriceFromPerLitre,
 		getFuelPricePerLitre,
 		getMileageBounds,
+		getTransitionWindows,
+		type FuelContext,
 		type FuelCostPerKm
 	} from '$lib/refuel'
 	import Pencil from 'lucide-svelte/icons/pencil'
@@ -15,6 +19,7 @@
 	import type { ActionData, PageData } from './$types'
 
 	type Refuel = PageData['refuels'][number]
+	type Transition = PageData['transitions'][number]
 	type EditableField = 'fuelType' | 'fuelPrice' | 'volume' | 'currency' | 'occurredAt' | 'mileage'
 	type UpdateValues = Record<EditableField, string>
 	type UpdateFailure = {
@@ -22,20 +27,41 @@
 		error: string
 		values: UpdateValues
 	}
+	type TransitionUpdateFailure = { transitionId: number; error: string; mileage: string }
+	type RefuelDraft = {
+		occurredAt: string
+		fuelType: string
+		fuelPrice: string
+		fuelPricePerLitre: string
+		currency: string
+		volume: string
+		mileage: string
+	}
+	type DraftName = 'refuel' | 'transition' | 'bulk'
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props()
 	const initialFailedUpdate = (() => getUpdateFailure(form))()
 	const updateFailure = $derived(getUpdateFailure(form))
-	let occurredAt = $state('')
-	let fuelType = $state('lpg')
-	let volume = $state('')
-	let fuelPrice = $state('')
-	let fuelPricePerLitre = $state('')
+	const initialFailedTransitionUpdate = (() => getTransitionUpdateFailure(form))()
+	const transitionUpdateFailure = $derived(getTransitionUpdateFailure(form))
+	let refuelDraft = $state<RefuelDraft>(emptyRefuelDraft(''))
+	let hasRefuelDraft = false
+	let refuelDialog: HTMLDialogElement | undefined = $state()
+	let refuelError = $state('')
+	let refuelPending = $state(false)
+	let transitionDialog: HTMLDialogElement | undefined = $state()
+	let transitionMileage = $state('')
+	let transitionError = $state('')
+	let transitionPending = $state(false)
+	let notice = $state('')
 	let editingRefuelId = $state<number | null>(initialFailedUpdate?.refuelId ?? null)
 	let editingOccurredAt = $state(initialFailedUpdate?.values.occurredAt ?? '')
 	let editingFuelType = $state(initialFailedUpdate?.values.fuelType ?? '')
 	let showUpdateFailure = $state(initialFailedUpdate !== null)
+	let editingTransitionId = $state<number | null>(initialFailedTransitionUpdate?.transitionId ?? null)
+	let showTransitionUpdateFailure = $state(initialFailedTransitionUpdate !== null)
 	let deletingRefuelId = $state<number | null>(null)
+	let deletingTransitionId = $state<number | null>(null)
 	let bulkDialog: HTMLDialogElement | undefined = $state()
 	let bulkJson = $state('')
 	let bulkError = $state('')
@@ -53,7 +79,7 @@
 
 	// The price typed first drives the other one; clearing it unlocks both fields.
 	const fuelPriceSource = $derived(
-		fuelPrice.trim() ? 'total' : fuelPricePerLitre.trim() ? 'perLitre' : null
+		refuelDraft.fuelPrice.trim() ? 'total' : refuelDraft.fuelPricePerLitre.trim() ? 'perLitre' : null
 	)
 
 	const lpgMinimumDateTime = $derived(
@@ -61,8 +87,8 @@
 	)
 
 	const mileageBounds = $derived(
-		occurredAt
-			? getMileageBounds(data.refuels, occurredAt)
+		refuelDraft.occurredAt
+			? getMileageBounds(data.refuels, refuelDraft.occurredAt)
 			: { minimum: null, maximum: null }
 	)
 	const editingMileageBounds = $derived(
@@ -71,13 +97,115 @@
 			: getMileageBounds(data.refuels, editingOccurredAt, editingRefuelId)
 	)
 
+	const fuelContext = $derived<FuelContext>({
+		lpgInstalledOn: data.car?.lpgInstalledOn,
+		lpgInstalledMileage: data.car?.lpgInstalledMileage,
+		transitions: data.transitions
+	})
+	const history = $derived(getFuelHistory(data.refuels, data.transitions))
+	// New transitions normally follow the latest LPG refuel.
+	const latestTransitionWindow = $derived(getTransitionWindows(data.refuels, fuelContext).at(-1) ?? null)
+	const editingTransitionWindow = $derived.by(() => {
+		const transition = data.transitions.find((transition) => transition.id === editingTransitionId)
+		if (!transition) return null
+		return findTransitionWindow(getTransitionWindows(data.refuels, fuelContext, transition.id), transition.mileage)
+	})
+
 	onMount(() => {
-		const now = new Date()
-		const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString()
-		occurredAt = local.slice(0, 16)
+		const savedRefuel = readDraft('refuel')
+		refuelDraft = { ...emptyRefuelDraft(localNow()), ...savedRefuel }
+		hasRefuelDraft = savedRefuel !== null
+		transitionMileage = readDraft('transition')?.mileage ?? ''
+		bulkJson = readDraft('bulk')?.json ?? ''
 	})
 
 	const lowerBoundTitle = 'Lower bound: a fuel burned over this distance has no priced refill covering it yet'
+
+	function localNow() {
+		const now = new Date()
+		return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+	}
+
+	function emptyRefuelDraft(occurredAt: string): RefuelDraft {
+		return {
+			occurredAt,
+			fuelType: 'lpg',
+			fuelPrice: '',
+			fuelPricePerLitre: '',
+			currency: 'RON',
+			volume: '',
+			mileage: ''
+		}
+	}
+
+	// Drafts live in this browser until they are submitted or reset, one set per car.
+	function draftKey(name: DraftName) {
+		return `auto-fuel-draft:${data.car?.id ?? 'none'}:${name}`
+	}
+
+	function readDraft(name: DraftName): Record<string, string> | null {
+		try {
+			const parsed: unknown = JSON.parse(localStorage.getItem(draftKey(name)) ?? 'null')
+			if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+			return Object.fromEntries(
+				Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+			)
+		} catch {
+			return null
+		}
+	}
+
+	function writeDraft(name: DraftName, value: Record<string, string>) {
+		try {
+			localStorage.setItem(draftKey(name), JSON.stringify(value))
+		} catch {
+			// Storage can be full or blocked; the form still works without a draft.
+		}
+	}
+
+	function removeDraft(name: DraftName) {
+		try {
+			localStorage.removeItem(draftKey(name))
+		} catch {
+			// See writeDraft.
+		}
+	}
+
+	function saveRefuelDraft() {
+		writeDraft('refuel', $state.snapshot(refuelDraft))
+		hasRefuelDraft = true
+	}
+
+	function resetRefuelDraft() {
+		refuelDraft = emptyRefuelDraft(localNow())
+		hasRefuelDraft = false
+		refuelError = ''
+		removeDraft('refuel')
+	}
+
+	function resetTransitionDraft() {
+		transitionMileage = ''
+		transitionError = ''
+		removeDraft('transition')
+	}
+
+	function resetBulkDraft() {
+		bulkJson = ''
+		bulkError = ''
+		removeDraft('bulk')
+	}
+
+	function openRefuelDialog() {
+		notice = ''
+		// Without a draft, the date starts at the moment the dialog opens.
+		if (!hasRefuelDraft) refuelDraft = emptyRefuelDraft(localNow())
+		refuelError = ''
+		refuelDialog?.showModal()
+	}
+
+	function actionMessage(result: { type: string; data?: Record<string, unknown> }, fallback: string) {
+		return typeof result.data?.error === 'string' ? result.data.error : fallback
+	}
 
 	function displayCostPerKm(cost: FuelCostPerKm | null) {
 		if (!cost) return '—'
@@ -90,6 +218,7 @@
 	}
 
 	function startEditing(refuel: Refuel) {
+		stopEditingTransition()
 		showUpdateFailure = false
 		editingRefuelId = refuel.id
 		editingOccurredAt = refuel.occurredAt
@@ -103,6 +232,17 @@
 		editingFuelType = ''
 	}
 
+	function startEditingTransition(transition: Transition) {
+		stopEditing()
+		showTransitionUpdateFailure = false
+		editingTransitionId = transition.id
+	}
+
+	function stopEditingTransition() {
+		showTransitionUpdateFailure = false
+		editingTransitionId = null
+	}
+
 	function editFormId(refuelId: number) {
 		return `edit-refuel-${refuelId}`
 	}
@@ -113,6 +253,13 @@
 		}
 
 		return String(refuel[field] ?? '')
+	}
+
+	function editTransitionMileage(transition: Transition) {
+		if (showTransitionUpdateFailure && transitionUpdateFailure?.transitionId === transition.id) {
+			return transitionUpdateFailure.mileage
+		}
+		return transition.mileage
 	}
 
 	function getUpdateFailure(actionData: ActionData | undefined): UpdateFailure | null {
@@ -146,6 +293,23 @@
 			values: values as UpdateValues
 		}
 	}
+
+	function getTransitionUpdateFailure(actionData: ActionData | undefined): TransitionUpdateFailure | null {
+		if (!actionData) return null
+
+		const candidate = actionData as Record<string, unknown>
+		const values = candidate.values as Record<string, unknown> | null | undefined
+		if (
+			candidate.action !== 'updateTransition' ||
+			typeof candidate.transitionId !== 'number' ||
+			typeof candidate.error !== 'string' ||
+			typeof values?.mileage !== 'string'
+		) {
+			return null
+		}
+
+		return { transitionId: candidate.transitionId, error: candidate.error, mileage: values.mileage }
+	}
 </script>
 
 <svelte:head><title>Fuel · Auto</title></svelte:head>
@@ -165,169 +329,363 @@
 			<a href="/auto/edit" class="mt-3 inline-block font-semibold underline">Set up the car</a>
 		</section>
 	{:else}
-		<form
-			id="create-refuel"
-			method="POST"
-			action="?/createRefuel"
-			aria-labelledby="add-refuel-title"
-			class="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20"
+		<section
+			aria-label="Add fuel entries"
+			class="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/80 p-4 shadow-xl shadow-black/20"
 		>
-			<div class="flex items-center justify-between gap-3">
-				<h2 id="add-refuel-title">Add refuel</h2>
-				<button
-					type="button"
-					aria-haspopup="dialog"
-					onclick={() => {
-						bulkError = ''
-						bulkDialog?.showModal()
-					}}
-					class="rounded-md border border-zinc-700 px-3 py-2 text-sm font-semibold text-zinc-200 transition hover:border-emerald-400 hover:text-emerald-200"
-				>
-					Add in bulk
-				</button>
-			</div>
-
-			{#if form?.action === 'bulkCreateRefuels' && form.success}
-				<p role="status" class="mt-4 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-700">
-					{form.success}
-				</p>
-			{/if}
-
-			{#if form?.action === 'createRefuel' && form.error}
-				<p role="alert" class="mt-4 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
-					{form.error}
-				</p>
-			{/if}
-
-			<div
-				class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[17rem_repeat(3,minmax(0,1fr))] lg:gap-3 xl:grid-cols-[17rem_minmax(0,1fr)_11rem_repeat(3,minmax(0,1fr))_auto]"
+			<button
+				type="button"
+				aria-haspopup="dialog"
+				onclick={openRefuelDialog}
+				class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600"
 			>
-				<div class="min-w-0">
-					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-occurred-at">
-						Date and time
-					</label>
-					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-						<input
-							id="create-occurred-at"
-							name="occurredAt"
-							type="datetime-local"
-							min={fuelType === 'lpg' ? lpgMinimumDateTime : undefined}
-							bind:value={occurredAt}
-							class="w-full min-w-0 border px-3 py-2"
-						/>
-						<button
-							type="button"
-							aria-label="Clear date and time"
-							title="Clear date and time"
-							onclick={() => (occurredAt = '')}
-							class="rounded-md border border-zinc-700 px-3 font-semibold text-zinc-300 hover:border-zinc-500"
-						>
-							X
-						</button>
-					</div>
-				</div>
-				<div class="min-w-0">
-					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-type">
-						Fuel type
-					</label>
-					<select id="create-fuel-type" name="fuelType" bind:value={fuelType} class="w-full min-w-0 border px-3 py-2">
-						<option value="lpg">LPG</option>
-						<option value="benzine">Benzine</option>
-					</select>
-				</div>
-				<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+				Add refuel
+			</button>
+			<button
+				type="button"
+				aria-haspopup="dialog"
+				onclick={() => {
+					notice = ''
+					transitionError = ''
+					transitionDialog?.showModal()
+				}}
+				class="rounded-md border border-zinc-700 px-3 py-2 text-sm font-semibold text-zinc-200 transition hover:border-amber-500 hover:text-amber-800"
+			>
+				Transitioned to benzine
+			</button>
+			<button
+				type="button"
+				aria-haspopup="dialog"
+				onclick={() => {
+					notice = ''
+					bulkError = ''
+					bulkDialog?.showModal()
+				}}
+				class="rounded-md border border-zinc-700 px-3 py-2 text-sm font-semibold text-zinc-200 transition hover:border-emerald-400 hover:text-emerald-200"
+			>
+				Add in bulk
+			</button>
+			{#if notice}
+				<p role="status" class="rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-sm text-emerald-700">
+					{notice}
+				</p>
+			{/if}
+		</section>
+
+		<dialog
+			bind:this={refuelDialog}
+			aria-labelledby="add-refuel-title"
+			oncancel={(event) => {
+				if (refuelPending) event.preventDefault()
+			}}
+			class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-lg border border-zinc-800 bg-[var(--app-surface-solid)] p-0 text-zinc-100 shadow-xl backdrop:bg-black/50"
+		>
+			<form
+				method="POST"
+				action="?/createRefuel"
+				class="p-5"
+				oninput={saveRefuelDraft}
+				onchange={saveRefuelDraft}
+				use:enhance={({ cancel }) => {
+					if (refuelPending) {
+						cancel()
+						return
+					}
+					refuelPending = true
+					refuelError = ''
+					return async ({ result, update }) => {
+						try {
+							if (result.type === 'failure') {
+								refuelError = actionMessage(result, 'The refuel could not be saved.')
+								return
+							}
+							if (result.type === 'error') {
+								refuelError = 'Could not confirm the refuel was saved. Check the refuel history before retrying.'
+								return
+							}
+							if (result.type === 'success') {
+								resetRefuelDraft()
+								refuelDialog?.close()
+								notice = 'Refuel saved.'
+							}
+							await update({ reset: false })
+						} finally {
+							refuelPending = false
+						}
+					}
+				}}
+			>
+				<h2 id="add-refuel-title">Add refuel</h2>
+
+				{#if refuelError}
+					<p role="alert" class="mt-4 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+						{refuelError}
+					</p>
+				{/if}
+
+				<div class="mt-4 grid gap-4 sm:grid-cols-2">
 					<div class="min-w-0">
-						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-price">
-							Total price
+						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-occurred-at">
+							Date and time
+						</label>
+						<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+							<input
+								id="create-occurred-at"
+								name="occurredAt"
+								type="datetime-local"
+								min={refuelDraft.fuelType === 'lpg' ? lpgMinimumDateTime : undefined}
+								bind:value={refuelDraft.occurredAt}
+								class="w-full min-w-0 border px-3 py-2"
+							/>
+							<button
+								type="button"
+								aria-label="Clear date and time"
+								title="Clear date and time"
+								onclick={() => {
+									refuelDraft.occurredAt = ''
+									saveRefuelDraft()
+								}}
+								class="rounded-md border border-zinc-700 px-3 font-semibold text-zinc-300 hover:border-zinc-500"
+							>
+								X
+							</button>
+						</div>
+					</div>
+					<div class="min-w-0">
+						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-type">
+							Fuel type
+						</label>
+						<select id="create-fuel-type" name="fuelType" bind:value={refuelDraft.fuelType} class="w-full min-w-0 border px-3 py-2">
+							<option value="lpg">LPG</option>
+							<option value="benzine">Benzine</option>
+						</select>
+					</div>
+					<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+						<div class="min-w-0">
+							<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-price">
+								Total price
+							</label>
+							<input
+								id="create-fuel-price"
+								name="fuelPrice"
+								inputmode="decimal"
+								value={fuelPriceSource === 'perLitre'
+									? (getFuelPriceFromPerLitre(refuelDraft.fuelPricePerLitre, refuelDraft.volume) ?? '')
+									: refuelDraft.fuelPrice}
+								oninput={(event) => (refuelDraft.fuelPrice = event.currentTarget.value)}
+								disabled={fuelPriceSource === 'perLitre'}
+								placeholder={fuelPriceSource === 'perLitre' ? 'Needs volume' : 'Optional'}
+								class="w-full min-w-0 border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-60"
+							/>
+						</div>
+						<div>
+							<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-currency">
+								Currency
+							</label>
+							<select id="create-currency" name="currency" bind:value={refuelDraft.currency} class="w-full border px-3 py-2">
+								<option value="RON">RON</option>
+								<option value="EUR">EUR</option>
+								<option value="UAH">UAH</option>
+								<option value="TRY">TRY</option>
+							</select>
+						</div>
+					</div>
+					<div class="min-w-0">
+						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-price-per-litre">
+							Price per litre
 						</label>
 						<input
-							id="create-fuel-price"
-							name="fuelPrice"
+							id="create-fuel-price-per-litre"
+							name="fuelPricePerLitre"
 							inputmode="decimal"
-							value={fuelPriceSource === 'perLitre'
-								? (getFuelPriceFromPerLitre(fuelPricePerLitre, volume) ?? '')
-								: fuelPrice}
-							oninput={(event) => (fuelPrice = event.currentTarget.value)}
-							disabled={fuelPriceSource === 'perLitre'}
-							placeholder={fuelPriceSource === 'perLitre' ? 'Needs volume' : 'Optional'}
+							value={fuelPriceSource === 'total'
+								? (getFuelPricePerLitre(refuelDraft.fuelPrice, refuelDraft.volume) ?? '')
+								: refuelDraft.fuelPricePerLitre}
+							oninput={(event) => (refuelDraft.fuelPricePerLitre = event.currentTarget.value)}
+							disabled={fuelPriceSource === 'total'}
+							placeholder={fuelPriceSource === 'total' ? 'Needs volume' : 'Optional'}
 							class="w-full min-w-0 border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-60"
 						/>
 					</div>
-					<div>
-						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-currency">
-							Currency
+					<div class="min-w-0">
+						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-volume">
+							Volume in litres
 						</label>
-						<select id="create-currency" name="currency" class="w-full border px-3 py-2">
-							<option value="RON">RON</option>
-							<option value="EUR">EUR</option>
-							<option value="UAH">UAH</option>
-							<option value="TRY">TRY</option>
-						</select>
+						<input
+							id="create-volume"
+							name="volume"
+							bind:value={refuelDraft.volume}
+							required
+							inputmode="decimal"
+							placeholder="0.00 L"
+							class="w-full min-w-0 border px-3 py-2"
+						/>
+					</div>
+					<div class="min-w-0">
+						<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-mileage">
+							Mileage
+						</label>
+						<input
+							id="create-mileage"
+							name="mileage"
+							type="number"
+							required
+							min={mileageBounds.minimum ?? '0'}
+							max={mileageBounds.maximum ?? undefined}
+							step="any"
+							inputmode="decimal"
+							value={refuelDraft.mileage}
+							oninput={(event) => (refuelDraft.mileage = event.currentTarget.value)}
+							placeholder={mileageBounds.minimum ?? mileageBounds.maximum ?? '123456'}
+							class="w-full min-w-0 border px-3 py-2"
+						/>
+						{#if mileageBounds.minimum || mileageBounds.maximum}
+							<p class="mt-1 text-xs text-zinc-400">
+								{mileageBounds.minimum ?? '0'}–{mileageBounds.maximum ?? '∞'} mi
+							</p>
+						{/if}
 					</div>
 				</div>
-				<div class="min-w-0">
-					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-fuel-price-per-litre">
-						Price per litre
-					</label>
-					<input
-						id="create-fuel-price-per-litre"
-						name="fuelPricePerLitre"
-						inputmode="decimal"
-						value={fuelPriceSource === 'total'
-							? (getFuelPricePerLitre(fuelPrice, volume) ?? '')
-							: fuelPricePerLitre}
-						oninput={(event) => (fuelPricePerLitre = event.currentTarget.value)}
-						disabled={fuelPriceSource === 'total'}
-						placeholder={fuelPriceSource === 'total' ? 'Needs volume' : 'Optional'}
-						class="w-full min-w-0 border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-60"
-					/>
-				</div>
-				<div class="min-w-0">
-					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-volume">
-						Volume in litres
-					</label>
-					<input
-						id="create-volume"
-						name="volume"
-						bind:value={volume}
-						required
-						inputmode="decimal"
-						placeholder="0.00 L"
-						class="w-full min-w-0 border px-3 py-2"
-					/>
-				</div>
-				<div class="min-w-0">
-					<label class="mb-2 block text-sm font-medium text-zinc-200" for="create-mileage">
-						Mileage
-					</label>
-					<input
-						id="create-mileage"
-						name="mileage"
-						type="number"
-						required
-						min={mileageBounds.minimum ?? '0'}
-						max={mileageBounds.maximum ?? undefined}
-						step="any"
-						inputmode="decimal"
-						placeholder={mileageBounds.minimum ?? mileageBounds.maximum ?? '123456'}
-						class="w-full min-w-0 border px-3 py-2"
-					/>
-					{#if mileageBounds.minimum || mileageBounds.maximum}
-						<p class="mt-1 text-xs text-zinc-400">
-							{mileageBounds.minimum ?? '0'}–{mileageBounds.maximum ?? '∞'} mi
-						</p>
-					{/if}
-				</div>
-				<div class="flex items-end justify-end">
+
+				<div class="mt-5 flex flex-wrap justify-between gap-2">
 					<button
-						type="submit"
-						class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600"
+						type="button"
+						onclick={resetRefuelDraft}
+						disabled={refuelPending}
+						class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:border-zinc-500 disabled:opacity-70"
 					>
-						Add refuel
+						Reset
 					</button>
+					<div class="flex gap-2">
+						<button
+							type="button"
+							onclick={() => refuelDialog?.close()}
+							disabled={refuelPending}
+							class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold disabled:opacity-70"
+						>
+							Cancel
+						</button>
+						<button
+							type="submit"
+							disabled={refuelPending}
+							class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-70"
+						>
+							{refuelPending ? 'Adding…' : 'Add refuel'}
+						</button>
+					</div>
 				</div>
-			</div>
-		</form>
+			</form>
+		</dialog>
+
+		<dialog
+			bind:this={transitionDialog}
+			aria-labelledby="transition-title"
+			aria-describedby="transition-description"
+			oncancel={(event) => {
+				if (transitionPending) event.preventDefault()
+			}}
+			class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border border-zinc-800 bg-[var(--app-surface-solid)] p-0 text-zinc-100 shadow-xl backdrop:bg-black/50"
+		>
+			<form
+				method="POST"
+				action="?/createTransition"
+				class="p-5"
+				use:enhance={({ cancel }) => {
+					if (transitionPending) {
+						cancel()
+						return
+					}
+					transitionPending = true
+					transitionError = ''
+					return async ({ result, update }) => {
+						try {
+							if (result.type === 'failure') {
+								transitionError = actionMessage(result, 'The transition could not be saved.')
+								return
+							}
+							if (result.type === 'error') {
+								transitionError = 'Could not confirm the transition was saved. Check the refuel history before retrying.'
+								return
+							}
+							if (result.type === 'success') {
+								resetTransitionDraft()
+								transitionDialog?.close()
+								notice = 'Transition to benzine saved.'
+							}
+							await update({ reset: false })
+						} finally {
+							transitionPending = false
+						}
+					}
+				}}
+			>
+				<h2 id="transition-title">Transitioned to benzine</h2>
+				<p id="transition-description" class="mt-2 text-sm text-zinc-400">
+					The mileage where LPG ran out. Until the next LPG refuel the car runs on benzine only, and
+					those miles are left out of LPG consumption.
+				</p>
+
+				{#if transitionError}
+					<p role="alert" class="mt-4 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+						{transitionError}
+					</p>
+				{/if}
+
+				<label class="mb-2 mt-4 block text-sm font-medium text-zinc-200" for="transition-mileage">Mileage</label>
+				<input
+					id="transition-mileage"
+					name="mileage"
+					type="number"
+					required
+					min="0"
+					step="any"
+					inputmode="decimal"
+					value={transitionMileage}
+					oninput={(event) => {
+						transitionMileage = event.currentTarget.value
+						writeDraft('transition', { mileage: transitionMileage })
+					}}
+					aria-describedby="transition-mileage-hint"
+					class="w-full min-w-0 border px-3 py-2"
+				/>
+				<p id="transition-mileage-hint" class="mt-1 text-xs text-zinc-400">
+					{#if !latestTransitionWindow}
+						Add an LPG refuel first: a transition to benzine follows an LPG refuel.
+					{:else}
+						Between two LPG refuels, or above the last one at {latestTransitionWindow.after} mi{#if latestTransitionWindow.occupiedBy}, where
+							the car is already on benzine from {latestTransitionWindow.occupiedBy} mi{/if}.
+					{/if}
+				</p>
+
+				<div class="mt-5 flex flex-wrap justify-between gap-2">
+					<button
+						type="button"
+						onclick={resetTransitionDraft}
+						disabled={transitionPending}
+						class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:border-zinc-500 disabled:opacity-70"
+					>
+						Reset
+					</button>
+					<div class="flex gap-2">
+						<button
+							type="button"
+							onclick={() => transitionDialog?.close()}
+							disabled={transitionPending}
+							class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold disabled:opacity-70"
+						>
+							Cancel
+						</button>
+						<button
+							type="submit"
+							disabled={transitionPending || !transitionMileage.trim()}
+							class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-70"
+						>
+							{transitionPending ? 'Saving…' : 'Save'}
+						</button>
+					</div>
+				</div>
+			</form>
+		</dialog>
 
 		<dialog
 			bind:this={bulkDialog}
@@ -352,8 +710,7 @@
 					return async ({ result, update }) => {
 						try {
 							if (result.type === 'failure') {
-								bulkError = typeof result.data?.error === 'string'
-									? result.data.error : 'The import failed. No refuels were added.'
+								bulkError = actionMessage(result, 'The import failed. No refuels were added.')
 								return
 							}
 							if (result.type === 'error') {
@@ -361,8 +718,9 @@
 								return
 							}
 							if (result.type === 'success') {
-								bulkJson = ''
+								resetBulkDraft()
 								bulkDialog?.close()
+								notice = typeof result.data?.success === 'string' ? result.data.success : 'Refuels added.'
 							}
 							await update({ reset: false })
 						} finally {
@@ -387,6 +745,7 @@
 					id="bulk-refuels-json"
 					name="json"
 					bind:value={bulkJson}
+					oninput={() => writeDraft('bulk', { json: bulkJson })}
 					placeholder={bulkExample}
 					required
 					readonly={bulkPending}
@@ -401,22 +760,32 @@
 						{bulkError}
 					</p>
 				{/if}
-				<div class="mt-4 flex justify-end gap-2">
+				<div class="mt-4 flex flex-wrap justify-between gap-2">
 					<button
 						type="button"
-						onclick={() => bulkDialog?.close()}
+						onclick={resetBulkDraft}
 						disabled={bulkPending}
-						class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold disabled:opacity-70"
+						class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:border-zinc-500 disabled:opacity-70"
 					>
-						Cancel
+						Reset
 					</button>
-					<button
-						type="submit"
-						disabled={bulkPending || !bulkJson.trim()}
-						class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-70"
-					>
-						{bulkPending ? 'Adding…' : 'Add refuels'}
-					</button>
+					<div class="flex gap-2">
+						<button
+							type="button"
+							onclick={() => bulkDialog?.close()}
+							disabled={bulkPending}
+							class="rounded-md border border-zinc-700 px-4 py-2 text-sm font-semibold disabled:opacity-70"
+						>
+							Cancel
+						</button>
+						<button
+							type="submit"
+							disabled={bulkPending || !bulkJson.trim()}
+							class="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold !text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-70"
+						>
+							{bulkPending ? 'Adding…' : 'Add refuels'}
+						</button>
+					</div>
 				</div>
 			</form>
 		</dialog>
@@ -430,7 +799,7 @@
 			<div class="border-b border-zinc-800 px-5 py-4">
 				<h2 id="consumption-summary-title">Average fuel consumption</h2>
 				<p class="mt-1 text-sm text-zinc-400">
-					Litres per 100 km by fuel type, and the cost of both fuels per km, by refuel year.
+					Litres per 100 km in each driving mode, and the cost of both fuels per km, by refuel year.
 				</p>
 				{#if data.exchangeRatesUnavailable}
 					<p role="status" class="mt-2 text-sm text-amber-700">
@@ -438,60 +807,100 @@
 					</p>
 				{/if}
 			</div>
-			<table class="w-full text-left text-sm" aria-labelledby="consumption-summary-title">
-				<thead class="bg-zinc-800/70 text-zinc-300">
-					<tr>
-						<th scope="col" class="px-3 py-3 font-medium">Year</th>
-						<th scope="col" class="px-3 py-3 text-right font-medium">LPG</th>
-						<th scope="col" class="px-3 py-3 text-right font-medium">Benzine</th>
-						<th scope="col" class="px-3 py-3 text-right font-medium" title="Cost of all fuel burned per km, in EUR">
-							EUR / km
-						</th>
-					</tr>
-				</thead>
-				<tbody class="divide-y divide-zinc-800">
-					<tr class="bg-zinc-950/30 font-semibold">
-						<th scope="row" class="px-3 py-3">All time</th>
-						<td class="px-3 py-3 text-right font-mono">{data.consumptionSummary.allTime.lpg ?? '—'}</td>
-						<td class="px-3 py-3 text-right font-mono">{data.consumptionSummary.allTime.benzine ?? '—'}</td>
-						<td
-							class="whitespace-nowrap px-3 py-3 text-right font-mono"
-							title={data.costSummary.allTime?.complete === false ? lowerBoundTitle : undefined}
-						>
-							{displayCostPerKm(data.costSummary.allTime)}
-						</td>
-					</tr>
-					{#each data.consumptionSummary.years as { year, averages } (year)}
+			<div class="overflow-x-auto">
+				<table class="w-full text-left text-sm" aria-labelledby="consumption-summary-title">
+					<thead class="bg-zinc-800/70 text-zinc-300">
 						<tr>
-							<th scope="row" class="px-3 py-3 font-medium">{year}</th>
-							<td class="px-3 py-3 text-right font-mono">{averages.lpg ?? '—'}</td>
-							<td class="px-3 py-3 text-right font-mono">{averages.benzine ?? '—'}</td>
+							<th scope="col" rowspan="2" class="px-3 py-3 align-bottom font-medium">Year</th>
+							<th scope="colgroup" colspan="2" class="border-b border-zinc-700 px-3 pt-3 pb-1 text-center font-medium">
+								LPG + benzine
+							</th>
+							<th scope="col" class="border-b border-zinc-700 px-3 pt-3 pb-1 text-center font-medium">Benzine only</th>
+							<th
+								scope="col"
+								rowspan="2"
+								class="px-3 py-3 text-right align-bottom font-medium"
+								title="Cost of all fuel burned per km, in EUR"
+							>
+								EUR / km
+							</th>
+						</tr>
+						<tr>
+							<th scope="col" class="px-3 pt-1 pb-3 text-right font-medium">LPG</th>
+							<th scope="col" class="px-3 pt-1 pb-3 text-right font-medium">Benzine</th>
+							<th scope="col" class="px-3 pt-1 pb-3 text-right font-medium">Benzine</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-zinc-800">
+						{#snippet averageCells(averages: PageData['consumptionSummary']['allTime'])}
+							<td class="px-3 py-3 text-right font-mono">{averages.lpgMode.lpg ?? '—'}</td>
+							<td class="px-3 py-3 text-right font-mono">
+								{averages.lpgMode.benzine ?? '—'}
+								{#if averages.lpgMode.measuredBenzineShare !== null}
+									<span
+										class="block text-xs font-normal text-zinc-400"
+										title={`Measured from benzine refuels: ${averages.lpgMode.measuredBenzine} L/100 km`}
+									>
+										measured {averages.lpgMode.measuredBenzineShare}%
+									</span>
+								{/if}
+							</td>
+							<td class="px-3 py-3 text-right font-mono">{averages.benzineOnly ?? '—'}</td>
+						{/snippet}
+						<tr class="bg-zinc-950/30 font-semibold">
+							<th scope="row" class="px-3 py-3">All time</th>
+							{@render averageCells(data.consumptionSummary.allTime)}
 							<td
 								class="whitespace-nowrap px-3 py-3 text-right font-mono"
-								title={data.costSummary.years[year]?.complete === false ? lowerBoundTitle : undefined}
+								title={data.costSummary.allTime?.complete === false ? lowerBoundTitle : undefined}
 							>
-								{displayCostPerKm(data.costSummary.years[year] ?? null)}
+								{displayCostPerKm(data.costSummary.allTime)}
 							</td>
 						</tr>
-					{:else}
-						<tr>
-							<td colspan="4" class="px-3 py-6 text-center text-zinc-400">No refuels recorded yet.</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+						{#each data.consumptionSummary.years as { year, averages } (year)}
+							<tr>
+								<th scope="row" class="px-3 py-3 font-medium">{year}</th>
+								{@render averageCells(averages)}
+								<td
+									class="whitespace-nowrap px-3 py-3 text-right font-mono"
+									title={data.costSummary.years[year]?.complete === false ? lowerBoundTitle : undefined}
+								>
+									{displayCostPerKm(data.costSummary.years[year] ?? null)}
+								</td>
+							</tr>
+						{:else}
+							<tr>
+								<td colspan="5" class="px-3 py-6 text-center text-zinc-400">No refuels recorded yet.</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 			<p class="border-t border-zinc-800 px-5 py-3 text-xs text-zinc-400">
-				Averages use total fuel and distance for refuels with a recorded volume and positive distance
-				since the previous refuel of the same fuel type. Intervals count toward the year they end.
-				{#if data.car.lpgInstalledOn}
-					LPG calculations start with the first refuel on or after {data.car.lpgInstalledOn};
-					that refuel establishes the mileage baseline.
+				Averages divide all litres refilled by the distance they covered, so they get more accurate
+				the longer the distance; single refuels are rough when fills are partial. Each stretch counts
+				toward the year of the refuel that ends it.
+				{#if data.car.lpgInstalledMileage}
+					The car runs on benzine only before LPG was installed at {data.car.lpgInstalledMileage} mi,
+				{:else}
+					The car runs on benzine only before its first LPG refuel,
+				{/if}
+				and from each transition to benzine until the next LPG refuel; otherwise it runs on LPG + benzine.
+				LPG counts only miles driven on LPG + benzine, starting with the first LPG refuel
+				{#if data.car.lpgInstalledOn}on or after {data.car.lpgInstalledOn}{/if}. Benzine only uses stretches
+				between benzine refuels driven entirely on benzine.
+				{#if data.car.lpgModeBenzineShare}
+					Benzine on LPG + benzine is LPG × {data.car.lpgModeBenzineShare} ÷ (100 − {data.car.lpgModeBenzineShare}),
+					from the car's benzine share; the measured share is shown below it.
+				{:else}
+					Benzine on LPG + benzine is measured from benzine refuels, charging benzine-only miles at the
+					benzine-only rate; set a benzine share on the car to use a fixed split instead.
 				{/if}
 				EUR / km adds up both fuels burned over the same distance, each refill converted at the rate
-				for its date (ECB; National Bank of Ukraine for UAH). Refills without a price count at the
-				same fuel's priced cost; ≥ marks a lower bound where a fuel has no priced refill covering
-				part of the distance yet, such as benzine burned since its last refill. — means there is
-				not enough data.
+				for its date (ECB; National Bank of Ukraine for UAH); LPG costs nothing on benzine-only miles.
+				Refills without a price count at the same fuel's priced cost; ≥ marks a lower bound where a
+				fuel has no priced refill covering part of the distance yet, such as benzine burned since its
+				last refill. — means there is not enough data.
 			</p>
 		</section>
 	{/if}
@@ -500,7 +909,7 @@
 		class="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/80 shadow-xl shadow-black/20"
 	>
 		<div class="border-b border-zinc-800 px-5 py-4"><h2>Refuel history</h2></div>
-		{#if form?.action === 'deleteRefuel' && form.error}
+		{#if (form?.action === 'deleteRefuel' || form?.action === 'deleteTransition') && form.error}
 			<p role="alert" class="mx-3 mt-3 rounded-md border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-100">
 				{form.error}
 			</p>
@@ -517,13 +926,13 @@
 						<th class="px-3 py-3 font-medium">Mileage</th>
 						<th
 							class="w-[11.5rem] px-3 py-3 font-medium"
-							title="Miles since the previous refuel of the same fuel type"
+							title="Miles since the previous refuel of the same fuel type. For LPG, only miles driven on LPG + benzine."
 						>
 							Distance since refuel
 						</th>
 						<th
 							class="px-3 py-3 font-medium"
-							title="Current refuel volume divided by the distance since the previous refuel of the same fuel type, converted to kilometers, times 100"
+							title="Current refuel volume divided by the distance since the previous refuel of the same fuel type, converted to kilometers, times 100. Benzine refuels mix both driving modes."
 						>
 							Consumption <span class="whitespace-nowrap">(L/100 km)</span>
 						</th>
@@ -539,14 +948,127 @@
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-zinc-800">
-					{#if data.refuels.length === 0}
+					{#if history.length === 0}
 						<tr>
 							<td colspan="10" class="px-3 py-8 text-center text-sm text-zinc-400">
 								No refuels recorded yet.
 							</td>
 						</tr>
 					{:else}
-						{#each data.refuels as refuel}
+						{#each history as entry (entry.kind === 'refuel' ? `refuel-${entry.refuel.id}` : `transition-${entry.transition.id}`)}
+							{#if entry.kind === 'transition'}
+								{@const transition = entry.transition}
+								{#if editingTransitionId === transition.id}
+									<tr class="form-row transition-row align-top">
+										<td data-empty="true"></td>
+										<td colspan="4" class="px-3 py-3 font-medium text-amber-800">Transitioned to benzine</td>
+										<td data-label="Mileage" class="px-3 py-3">
+											<label class="sr-only" for={`edit-transition-mileage-${transition.id}`}>Mileage</label>
+											<input
+												id={`edit-transition-mileage-${transition.id}`}
+												name="mileage"
+												form={`edit-transition-${transition.id}`}
+												type="number"
+												required
+												min="0"
+												step="any"
+												inputmode="decimal"
+												value={editTransitionMileage(transition)}
+												class="w-full min-w-0 border px-2 py-1.5 md:min-w-28"
+											/>
+											{#if editingTransitionWindow}
+												<p class="mt-1 text-xs text-zinc-400">
+													Above {editingTransitionWindow.after}{editingTransitionWindow.upTo ? `, up to ${editingTransitionWindow.upTo}` : ''} mi
+												</p>
+											{/if}
+										</td>
+										<td colspan="3" data-calculated="true" aria-label="Calculated after saving"></td>
+										<td data-actions="true" class="px-3 py-3 text-right">
+											<form
+												id={`edit-transition-${transition.id}`}
+												method="POST"
+												action="?/updateTransition"
+												class="flex justify-end gap-2"
+											>
+												<input type="hidden" name="transitionId" value={transition.id} />
+												<button
+													type="submit"
+													class="h-9 rounded-md bg-emerald-400 px-3 font-semibold !text-white hover:bg-emerald-500"
+												>
+													Save
+												</button>
+												<button
+													type="button"
+													onclick={stopEditingTransition}
+													class="h-9 rounded-md border border-zinc-700 px-3 font-semibold text-zinc-300 hover:border-zinc-500"
+												>
+													Cancel
+												</button>
+											</form>
+										</td>
+									</tr>
+									{#if showTransitionUpdateFailure && transitionUpdateFailure?.transitionId === transition.id}
+										<tr>
+											<td colspan="10" class="bg-red-950/30 px-3 py-3 text-sm text-red-100">
+												{transitionUpdateFailure.error}
+											</td>
+										</tr>
+									{/if}
+								{:else}
+									<tr class="transition-row">
+										<td data-empty="true"></td>
+										<td colspan="4" class="px-3 py-3 font-medium text-amber-800">Transitioned to benzine</td>
+										<td data-label="Mileage" class="px-3 py-3 font-mono">{transition.mileage}</td>
+										<td data-label="Distance since refuel" class="px-3 py-3 font-mono">
+											{transition.benzineOnlyMiles !== null ? `${transition.benzineOnlyMiles} mi on benzine` : '—'}
+										</td>
+										<td colspan="2" data-empty="true"></td>
+										<td data-actions="true" class="px-3 py-3 text-right">
+											<div class="flex justify-end gap-2">
+												<button
+													type="button"
+													aria-label={`Edit transition to benzine at ${transition.mileage} mi`}
+													title="Edit transition"
+													onclick={() => startEditingTransition(transition)}
+													class="grid h-9 w-9 place-items-center rounded-md border border-zinc-700 text-zinc-100 transition hover:border-emerald-400 hover:text-emerald-200 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+												>
+													<Pencil class="h-4 w-4" aria-hidden="true" />
+												</button>
+												<form
+													method="POST"
+													action="?/deleteTransition"
+													use:enhance={() => {
+														deletingTransitionId = transition.id
+														return async ({ update }) => {
+															try {
+																await update({ reset: false })
+															} finally {
+																deletingTransitionId = null
+															}
+														}
+													}}
+												>
+													<input type="hidden" name="transitionId" value={transition.id} />
+													<button
+														type="submit"
+														aria-label={`Delete transition to benzine at ${transition.mileage} mi`}
+														title="Delete transition"
+														disabled={deletingTransitionId !== null}
+														class="grid h-9 min-w-9 place-items-center rounded-md border border-red-800/70 px-2.5 text-sm font-semibold text-red-200 transition hover:border-red-400 hover:text-red-100 focus:outline-none focus:ring-4 focus:ring-red-400/20 disabled:cursor-not-allowed disabled:opacity-70"
+													>
+														{#if deletingTransitionId === transition.id}
+															Deleting
+														{:else}
+															<Trash2 class="h-4 w-4" aria-hidden="true" />
+														{/if}
+													</button>
+												</form>
+											</div>
+										</td>
+									</tr>
+								{/if}
+							{:else}
+							{@const refuel = entry.refuel}
 							{#if editingRefuelId === refuel.id}
 								<tr class="form-row bg-zinc-950/30 align-top">
 									<td data-label="Date & time" class="px-3 py-3">
@@ -748,6 +1270,7 @@
 									</td>
 								</tr>
 							{/if}
+							{/if}
 						{/each}
 					{/if}
 				</tbody>
@@ -757,6 +1280,10 @@
 </AppPage>
 
 <style>
+	.refuel-table tbody > tr.transition-row {
+		background-color: rgb(255 251 235 / 0.7);
+	}
+
 	@media (max-width: 1149px) {
 		.refuel-table,
 		.refuel-table tbody {
@@ -800,7 +1327,8 @@
 			align-items: flex-end;
 		}
 
-		.refuel-table tbody > tr > td[data-calculated] {
+		.refuel-table tbody > tr > td[data-calculated],
+		.refuel-table tbody > tr > td[data-empty] {
 			display: none;
 		}
 

@@ -92,6 +92,9 @@ export function importRefuels(database: typeof db, carId: number, source: string
 			if (values.fuelType === 'lpg' && car.lpgInstalledOn && values.occurredAt.slice(0, 10) < car.lpgInstalledOn) {
 				throw new RefuelImportError(`Entry ${entry}: occurredAt is before the LPG installation date (${car.lpgInstalledOn}).`);
 			}
+			if (values.fuelType === 'lpg' && car.lpgInstalledMileage && toAmount(values.mileage).isLessThan(car.lpgInstalledMileage)) {
+				throw new RefuelImportError(`Entry ${entry}: mileage is below the LPG installation mileage (${car.lpgInstalledMileage}).`);
+			}
 			const bounds = getMileageBounds(history, values.occurredAt);
 			if (bounds.minimum !== null && toAmount(values.mileage).isLessThan(bounds.minimum)) {
 				throw new RefuelImportError(`Entry ${entry}: mileage cannot be lower than the previous value of ${bounds.minimum}.`);

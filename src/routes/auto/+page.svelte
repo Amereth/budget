@@ -74,6 +74,32 @@
 						<CopyValueButton value={data.car.vin ?? ''} label="VIN code" />
 					</div>
 				</article>
+
+				<article
+					class="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20 sm:col-span-2"
+				>
+					<p class="text-xs font-semibold uppercase tracking-wide text-zinc-400">LPG installation</p>
+					<p class="mt-3 font-mono text-lg font-semibold text-white">
+						{#if data.car.lpgInstalledOn || data.car.lpgInstalledMileage}
+							{[data.car.lpgInstalledOn, data.car.lpgInstalledMileage && `${data.car.lpgInstalledMileage} mi`]
+								.filter(Boolean)
+								.join(' · ')}
+						{:else}
+							Not set
+						{/if}
+					</p>
+				</article>
+
+				<article
+					class="min-w-0 rounded-lg border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl shadow-black/20 sm:col-span-2"
+				>
+					<p class="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+						Benzine share in LPG mode
+					</p>
+					<p class="mt-3 font-mono text-lg font-semibold text-white">
+						{data.car.lpgModeBenzineShare ? `${data.car.lpgModeBenzineShare}% of litres` : 'Measured'}
+					</p>
+				</article>
 			</div>
 		</section>
 

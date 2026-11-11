@@ -393,6 +393,9 @@ export const cars = sqliteTable(
 		vin: text('vin'),
 		registrationNumber: text('registration_number'),
 		lpgInstalledOn: text('lpg_installed_on'),
+		lpgInstalledMileage: text('lpg_installed_mileage'),
+		// Percentage of the litres burned in LPG + benzine mode that are benzine.
+		lpgModeBenzineShare: text('lpg_mode_benzine_share'),
 		isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
 		createdAt: text('created_at')
 			.notNull()
@@ -454,6 +457,22 @@ export const refuels = sqliteTable(
 			.default(sql`(datetime('now'))`)
 	},
 	(table) => [index('refuel_car_occurred_at_idx').on(table.carId, table.occurredAt)]
+);
+
+// The LPG tank ran dry at this mileage; the car runs on benzine only until the next LPG refuel.
+export const benzineTransitions = sqliteTable(
+	'benzine_transition',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		carId: integer('car_id')
+			.notNull()
+			.references(() => cars.id, { onDelete: 'cascade' }),
+		mileage: text('mileage').notNull(),
+		createdAt: text('created_at')
+			.notNull()
+			.default(sql`(datetime('now'))`)
+	},
+	(table) => [index('benzine_transition_car_idx').on(table.carId)]
 );
 
 export const exchangeRates = sqliteTable(
@@ -670,12 +689,20 @@ export const bucketSwapLabelRelations = relations(bucketSwapLabels, ({ one }) =>
 export const carRelations = relations(cars, ({ many }) => ({
 	insurance: many(carInsurance),
 	refuels: many(refuels),
+	benzineTransitions: many(benzineTransitions),
 	maintenanceEvents: many(maintenanceEvents)
 }));
 
 export const carInsuranceRelations = relations(carInsurance, ({ one }) => ({
 	car: one(cars, {
 		fields: [carInsurance.carId],
+		references: [cars.id]
+	})
+}));
+
+export const benzineTransitionRelations = relations(benzineTransitions, ({ one }) => ({
+	car: one(cars, {
+		fields: [benzineTransitions.carId],
 		references: [cars.id]
 	})
 }));
@@ -823,6 +850,7 @@ export type NewCarInsurance = typeof carInsurance.$inferInsert;
 
 export type Refuel = typeof refuels.$inferSelect;
 export type NewRefuel = typeof refuels.$inferInsert;
+export type BenzineTransition = typeof benzineTransitions.$inferSelect;
 
 export type MaintenanceEvent = typeof maintenanceEvents.$inferSelect;
 export type NewMaintenanceEvent = typeof maintenanceEvents.$inferInsert;

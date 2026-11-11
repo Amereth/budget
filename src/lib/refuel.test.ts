@@ -1,13 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+	getFuelHistory,
 	getFuelPriceFromPerLitre,
 	getFuelPricePerLitre,
 	getMileageBounds,
 	getRefuelConsumptionSummary,
 	getRefuelCostSummary,
+	getTransitionPlacementProblem,
+	getTransitionProblem,
+	getTransitionWindows,
 	withRefuelCostPerKm,
-	withRefuelStatistics
+	withRefuelStatistics,
+	withTransitionStatistics,
+	type FuelContext
 } from './refuel';
 
 describe('refuel mileage helpers', () => {
@@ -166,7 +172,7 @@ describe('refuel statistics', () => {
 			{ id: 1, occurredAt: '2024-12-01T10:00', fuelType: 'benzine', mileage: '1000', volume: '20' }
 		];
 
-		expect(withRefuelStatistics(rows, '2025-01-01')).toEqual([
+		expect(withRefuelStatistics(rows, { lpgInstalledOn: '2025-01-01' })).toEqual([
 			{ ...rows[0], distanceMiles: '100', litersPer100Km: '6.21' },
 			{ ...rows[1], distanceMiles: '350', litersPer100Km: '3.55' },
 			{ ...rows[2], distanceMiles: null, litersPer100Km: null },
@@ -178,11 +184,18 @@ describe('refuel statistics', () => {
 });
 
 describe('refuel consumption summary', () => {
-	function summarize(rows: Parameters<typeof withRefuelStatistics>[0], lpgInstalledOn: string | null = null) {
-		return getRefuelConsumptionSummary(withRefuelStatistics(rows, lpgInstalledOn));
+	type Row = Parameters<typeof withRefuelStatistics>[0][number];
+	const empty = {
+		lpgMode: { lpg: null, benzine: null, measuredBenzine: null, measuredBenzineShare: null },
+		benzineOnly: null
+	};
+	const lpgOnly = (lpg: string | null) => ({ ...empty, lpgMode: { ...empty.lpgMode, lpg } });
+
+	function summarize(rows: Row[], context: FuelContext | string | null = null) {
+		return getRefuelConsumptionSummary(rows, typeof context === 'object' && context !== null ? context : { lpgInstalledOn: context });
 	}
 
-	test('excludes LPG before installation and intervals that cross installation from both averages', () => {
+	test('excludes LPG before installation and leaves out a mixed benzine stretch without a benzine-only rate', () => {
 		const rows = [
 			{ id: 1, occurredAt: '2024-12-01T10:00', fuelType: 'benzine', mileage: '1000', volume: '20' },
 			{ id: 2, occurredAt: '2024-12-15T10:00', fuelType: 'lpg', mileage: '1100', volume: '40' },
@@ -194,10 +207,10 @@ describe('refuel consumption summary', () => {
 
 		expect(summarize(rows, '2025-01-01')).toEqual({
 			years: [
-				{ year: '2025', averages: { lpg: '6.21', benzine: '3.55' } },
-				{ year: '2024', averages: { benzine: null, lpg: null } }
+				{ year: '2025', averages: lpgOnly('6.21') },
+				{ year: '2024', averages: empty }
 			],
-			allTime: { benzine: '3.55', lpg: '6.21' }
+			allTime: lpgOnly('6.21')
 		});
 	});
 
@@ -209,17 +222,14 @@ describe('refuel consumption summary', () => {
 		];
 
 		for (const date of ['2025-01-03', '2025-01-04']) {
-			expect(summarize(rows, date)).toEqual({
-				years: [{ year: '2025', averages: { lpg: null } }],
-				allTime: { lpg: null }
-			});
+			expect(summarize(rows, date)).toEqual({ years: [{ year: '2025', averages: empty }], allTime: empty });
 		}
-		expect(summarize(rows, '2025-01-02').allTime.lpg).toBe('6.21');
-		expect(summarize(rows, null).allTime.lpg).toBe('12.43');
+		expect(summarize(rows, '2025-01-02').allTime.lpgMode.lpg).toBe('6.21');
+		expect(summarize(rows, null).allTime.lpgMode.lpg).toBe('12.43');
 		expect(summarize(rows, '')).toEqual(summarize(rows));
 	});
 
-	test('does not include the benzine-only period before the first LPG refuel', () => {
+	test('counts the period before the first LPG refuel as benzine only', () => {
 		const rows = [
 			{ id: 1, occurredAt: '2024-01-01T10:00', fuelType: 'benzine', mileage: '1000', volume: '40' },
 			{ id: 2, occurredAt: '2025-01-01T10:00', fuelType: 'benzine', mileage: '10000', volume: '40' },
@@ -227,12 +237,12 @@ describe('refuel consumption summary', () => {
 			{ id: 4, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '10200', volume: '10' }
 		];
 
-		expect(summarize(rows, '2025-01-01').allTime.lpg).toBe('6.21');
-		expect(summarize(rows, '2025-01-01').allTime.benzine).toBe(summarize(rows).allTime.benzine);
-		expect(summarize([], '2025-01-01')).toEqual({ years: [], allTime: {} });
+		expect(summarize(rows, '2025-01-01').allTime).toEqual({ ...lpgOnly('6.21'), benzineOnly: '0.28' });
+		expect(summarize(rows, '2025-01-01')).toEqual(summarize(rows));
+		expect(summarize([], '2025-01-01')).toEqual({ years: [], allTime: empty });
 	});
 
-	test('weights yearly and all-time averages by distance, separately for each fuel', () => {
+	test('weights yearly and all-time averages by distance and measures the benzine burned alongside LPG', () => {
 		const rows = [
 			{ id: 6, occurredAt: '2025-06-01T10:00', fuelType: 'lpg', mileage: '2000', volume: '30' },
 			{ id: 5, occurredAt: '2025-03-01T10:00', fuelType: 'benzine', mileage: '1500', volume: '9' },
@@ -242,12 +252,16 @@ describe('refuel consumption summary', () => {
 			{ id: 1, occurredAt: '2024-12-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '99' }
 		];
 
+		// 2025: 90 L LPG over 900 mi and 9 L benzine over 450 mi; 9 / (90 / 900 * 450 + 9) of litres is benzine.
 		expect(summarize(rows)).toEqual({
 			years: [
-				{ year: '2025', averages: { lpg: '6.21', benzine: '1.24' } },
-				{ year: '2024', averages: { lpg: '12.43', benzine: null } }
+				{
+					year: '2025',
+					averages: { ...empty, lpgMode: { lpg: '6.21', benzine: '1.24', measuredBenzine: '1.24', measuredBenzineShare: '16.7' } }
+				},
+				{ year: '2024', averages: lpgOnly('12.43') }
 			],
-			allTime: { lpg: '6.84', benzine: '1.24' }
+			allTime: { ...empty, lpgMode: { lpg: '6.84', benzine: '1.24', measuredBenzine: '1.24', measuredBenzineShare: '15.4' } }
 		});
 	});
 
@@ -257,10 +271,10 @@ describe('refuel consumption summary', () => {
 			{ id: 2, occurredAt: '2025-01-01T01:00', fuelType: 'lpg', mileage: '1100', volume: '10' }
 		])).toEqual({
 			years: [
-				{ year: '2025', averages: { lpg: '6.21' } },
-				{ year: '2024', averages: { lpg: null } }
+				{ year: '2025', averages: lpgOnly('6.21') },
+				{ year: '2024', averages: empty }
 			],
-			allTime: { lpg: '6.21' }
+			allTime: lpgOnly('6.21')
 		});
 	});
 
@@ -271,14 +285,13 @@ describe('refuel consumption summary', () => {
 			{ id: 3, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '1200', volume: null },
 			{ id: 4, occurredAt: '2025-01-04T10:00', fuelType: 'lpg', mileage: '1300', volume: '20' }
 		])).toEqual({
-			years: [{ year: '2025', averages: { lpg: '9.32' } }],
-			allTime: { lpg: '9.32' }
+			years: [{ year: '2025', averages: lpgOnly('9.32') }],
+			allTime: lpgOnly('9.32')
 		});
 	});
 
 	test.each([
 		{ mileage: '1000', volume: '10' },
-		{ mileage: '900', volume: '10' },
 		{ mileage: '1100', volume: null },
 		{ mileage: '1100', volume: '0' },
 		{ mileage: '1100', volume: '-10' }
@@ -287,9 +300,17 @@ describe('refuel consumption summary', () => {
 			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' },
 			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage, volume }
 		])).toEqual({
-			years: [{ year: '2025', averages: { lpg: null } }],
-			allTime: { lpg: null }
+			years: [{ year: '2025', averages: empty }],
+			allTime: empty
 		});
+	});
+
+	test('adds a top-up at the same mileage to the refill it completes', () => {
+		expect(summarize([
+			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' },
+			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1100', volume: '8' },
+			{ id: 3, occurredAt: '2025-01-02T10:05', fuelType: 'lpg', mileage: '1100', volume: '2' }
+		]).allTime.lpgMode.lpg).toBe('6.21');
 	});
 
 	test('retains exact decimal distances and rounds only the final average', () => {
@@ -298,8 +319,8 @@ describe('refuel consumption summary', () => {
 			{ id: 2, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '9007199254740993.2', volume: '0.001' },
 			{ id: 3, occurredAt: '2025-01-03T10:00', fuelType: 'lpg', mileage: '9007199254740993.4', volume: '0.004' }
 		])).toEqual({
-			years: [{ year: '2025', averages: { lpg: '1.04' } }],
-			allTime: { lpg: '1.04' }
+			years: [{ year: '2025', averages: lpgOnly('1.04') }],
+			allTime: lpgOnly('1.04')
 		});
 	});
 
@@ -310,19 +331,173 @@ describe('refuel consumption summary', () => {
 		];
 		const historical = { id: 3, occurredAt: '2025-01-02T10:00', fuelType: 'lpg', mileage: '1100', volume: '10' };
 
-		expect(summarize(rows).allTime.lpg).toBe('3.11');
-		expect(summarize([...rows, historical]).allTime.lpg).toBe('6.21');
-		expect(summarize([...rows, { ...historical, volume: '20' }]).allTime.lpg).toBe('9.32');
+		expect(summarize(rows).allTime.lpgMode.lpg).toBe('3.11');
+		expect(summarize([...rows, historical]).allTime.lpgMode.lpg).toBe('6.21');
+		expect(summarize([...rows, { ...historical, volume: '20' }]).allTime.lpgMode.lpg).toBe('9.32');
 	});
 
 	test('handles empty history and a first refuel without reporting zero consumption', () => {
-		expect(summarize([])).toEqual({ years: [], allTime: {} });
+		expect(summarize([])).toEqual({ years: [], allTime: empty });
 		expect(summarize([
 			{ id: 1, occurredAt: '2025-01-01T10:00', fuelType: 'lpg', mileage: '1000', volume: '40' }
 		])).toEqual({
-			years: [{ year: '2025', averages: { lpg: null } }],
-			allTime: { lpg: null }
+			years: [{ year: '2025', averages: empty }],
+			allTime: empty
 		});
+	});
+});
+
+describe('LPG + benzine and benzine-only modes', () => {
+	type Row = { id: number; occurredAt: string; fuelType: string; mileage: string; volume: string | null };
+	const row = (id: number, occurredAt: string, fuelType: string, mileage: string, volume: string | null = null): Row =>
+		({ id, occurredAt, fuelType, mileage, volume });
+
+	// LPG refuelled at 1000, ran dry at 1300, refuelled at 1320.
+	const ranDry = [row(1, '2026-03-01T10:00', 'lpg', '1000', '40'), row(2, '2026-03-05T10:00', 'lpg', '1320', '30')];
+	const transitions = [{ id: 7, mileage: '1300' }];
+
+	test('measures an LPG refill over the miles driven on LPG + benzine only', () => {
+		expect(withRefuelStatistics(ranDry, { transitions })[1]).toMatchObject({ distanceMiles: '300', litersPer100Km: '6.21' });
+		expect(withRefuelStatistics(ranDry)[1]).toMatchObject({ distanceMiles: '320', litersPer100Km: '5.83' });
+		expect(getRefuelConsumptionSummary(ranDry, { transitions }).allTime.lpgMode.lpg).toBe('6.21');
+	});
+
+	test('reports benzine-only miles once the next LPG refuel ends the transition', () => {
+		expect(withTransitionStatistics(transitions, ranDry)).toEqual([{ id: 7, mileage: '1300', benzineOnlyMiles: '20' }]);
+		expect(withTransitionStatistics([{ id: 8, mileage: '1320' }], ranDry)[0].benzineOnlyMiles).toBe('0');
+		expect(withTransitionStatistics([{ id: 9, mileage: '1400' }], ranDry)[0].benzineOnlyMiles).toBeNull();
+	});
+
+	test('keeps a benzine refuel blended over both modes', () => {
+		const rows = [...ranDry, row(3, '2026-03-01T09:00', 'benzine', '1000', '1'), row(4, '2026-03-06T10:00', 'benzine', '1500', '8')];
+
+		expect(withRefuelStatistics(rows, { transitions }).find((refuel) => refuel.id === 4)).toMatchObject({
+			distanceMiles: '500',
+			litersPer100Km: '0.99'
+		});
+	});
+
+	// Benzine only before installation at 2000: 40 L over 500 mi. After it, LPG burns 0.12 L/mi and
+	// benzine 0.01 L/mi, so the 45 L refill at 2500 covers 500 benzine-only miles and 500 on LPG + benzine.
+	const history = [
+		row(1, '2025-01-01T10:00', 'benzine', '1000', '40'),
+		row(2, '2025-06-01T10:00', 'benzine', '1500', '40'),
+		row(3, '2026-01-10T10:00', 'lpg', '2000', '50'),
+		row(4, '2026-03-01T10:00', 'benzine', '2500', '45'),
+		row(5, '2026-03-01T11:00', 'lpg', '2500', '60')
+	];
+	const installed = { lpgInstalledMileage: '2000' };
+
+	test('splits benzine between modes, charging benzine-only miles at the benzine-only rate', () => {
+		const lpgMode = { lpg: '7.46', benzine: '0.62', measuredBenzine: '0.62', measuredBenzineShare: '7.7' };
+
+		expect(getRefuelConsumptionSummary(history, installed)).toEqual({
+			years: [
+				{ year: '2026', averages: { lpgMode, benzineOnly: null } },
+				{
+					year: '2025',
+					averages: { lpgMode: { lpg: null, benzine: null, measuredBenzine: null, measuredBenzineShare: null }, benzineOnly: '4.97' }
+				}
+			],
+			allTime: { lpgMode, benzineOnly: '4.97' }
+		});
+	});
+
+	test('derives benzine on LPG + benzine from the configured share and still shows the measured one', () => {
+		expect(getRefuelConsumptionSummary(history, { ...installed, lpgModeBenzineShare: '5' }).allTime.lpgMode).toEqual({
+			lpg: '7.46',
+			benzine: '0.39',
+			measuredBenzine: '0.62',
+			measuredBenzineShare: '7.7'
+		});
+		expect(getRefuelConsumptionSummary(history, { ...installed, lpgModeBenzineShare: '0' }).allTime.lpgMode.benzine).toBe('0.00');
+		expect(getRefuelConsumptionSummary(history, { ...installed, lpgModeBenzineShare: '100' }).allTime.lpgMode.benzine).toBe('0.62');
+	});
+
+	test('leaves out mixed benzine stretches until a benzine-only rate is known', () => {
+		const rows = [
+			...ranDry,
+			row(3, '2026-03-01T09:00', 'benzine', '1000', '1'),
+			row(4, '2026-03-06T10:00', 'benzine', '1500', '8'),
+			row(5, '2026-03-09T10:00', 'benzine', '2000', '5')
+		];
+
+		expect(getRefuelConsumptionSummary(rows, { transitions }).allTime).toMatchObject({
+			lpgMode: { lpg: '6.21', measuredBenzine: '0.62' },
+			benzineOnly: null
+		});
+	});
+
+	test('starts LPG + benzine at the installation mileage but measures LPG from the first refuel', () => {
+		const rows = [
+			row(1, '2026-01-01T10:00', 'lpg', '950', '40'),
+			row(2, '2026-01-02T10:00', 'lpg', '1000', '40'),
+			row(3, '2026-01-03T10:00', 'lpg', '1100', '10')
+		];
+		const context = { lpgInstalledMileage: '980' };
+
+		expect(withRefuelStatistics(rows, context).map(({ distanceMiles }) => distanceMiles)).toEqual([null, null, '100']);
+		expect(getRefuelConsumptionSummary(rows, context).allTime.lpgMode.lpg).toBe('6.21');
+	});
+});
+
+describe('benzine transitions', () => {
+	type Row = { id: number; occurredAt: string; fuelType: string; mileage: string };
+	const row = (id: number, fuelType: string, mileage: string, occurredAt = `2026-03-${String(id).padStart(2, '0')}T10:00`): Row =>
+		({ id, occurredAt, fuelType, mileage });
+	const rows = [row(1, 'lpg', '1000'), row(2, 'benzine', '1100'), row(3, 'lpg', '1300')];
+	const problem = (transitions: { id: number; mileage: string }[], context: FuelContext = {}) =>
+		getTransitionProblem(rows, { ...context, transitions });
+
+	test('needs an LPG refuel strictly before each transition and between any two', () => {
+		expect(problem([{ id: 1, mileage: '1200' }, { id: 2, mileage: '1400' }])).toBeNull();
+		expect(problem([{ id: 1, mileage: '1300' }])).toBeNull();
+		expect(problem([{ id: 1, mileage: '1000' }])).toBe('The transition to benzine at 1000 mi needs an LPG refuel before it.');
+		expect(problem([{ id: 1, mileage: '900' }])).toBe('The transition to benzine at 900 mi needs an LPG refuel before it.');
+		expect(problem([{ id: 2, mileage: '1250' }, { id: 1, mileage: '1200' }])).toBe(
+			'The transitions to benzine at 1200 and 1250 mi need an LPG refuel between them.'
+		);
+		expect(problem([{ id: 1, mileage: '1200' }, { id: 2, mileage: '1300' }])).not.toBeNull();
+	});
+
+	test('ignores LPG refuels before the installation', () => {
+		expect(problem([{ id: 1, mileage: '1200' }], { lpgInstalledMileage: '1100' })).toBe(
+			'The transition to benzine at 1200 mi needs an LPG refuel before it.'
+		);
+		expect(problem([{ id: 1, mileage: '1200' }], { lpgInstalledOn: '2026-03-02' })).not.toBeNull();
+	});
+
+	test('reports where a new or moved transition may go', () => {
+		const context = { transitions: [{ id: 5, mileage: '1400' }] };
+
+		expect(getTransitionWindows(rows, context)).toEqual([
+			{ after: '1000', upTo: '1300', occupiedBy: null },
+			{ after: '1300', upTo: null, occupiedBy: '1400' }
+		]);
+		expect(getTransitionPlacementProblem(rows, context, '1200')).toBeNull();
+		expect(getTransitionPlacementProblem(rows, context, '1500')).toBe(
+			'The car is already on benzine from 1400 mi; add an LPG refuel between the two transitions.'
+		);
+		expect(getTransitionPlacementProblem(rows, context, '1500', 5)).toBeNull();
+		expect(getTransitionPlacementProblem(rows, context, '1000')).toBe(
+			'A transition to benzine at 1000 mi needs an LPG refuel before it.'
+		);
+		expect(getTransitionWindows([], context)).toEqual([]);
+	});
+
+	test('lists history newest first along the odometer, with a transition below an LPG refuel at its mileage', () => {
+		const history = getFuelHistory(
+			[row(1, 'lpg', '1000'), row(3, 'lpg', '1300'), row(2, 'benzine', '1300')],
+			[{ id: 9, mileage: '1300' }, { id: 8, mileage: '1200' }]
+		);
+
+		expect(history.map((entry) => (entry.kind === 'refuel' ? `refuel ${entry.refuel.id}` : `transition ${entry.transition.id}`))).toEqual([
+			'refuel 3',
+			'refuel 2',
+			'transition 9',
+			'transition 8',
+			'refuel 1'
+		]);
 	});
 });
 
@@ -357,8 +532,8 @@ describe('refuel cost per km', () => {
 	type Row = { id: number; occurredAt: string; fuelType: string; mileage: string; priceEur: string | null };
 	const row = (id: number, occurredAt: string, fuelType: string, mileage: string, priceEur: string | null = null): Row =>
 		({ id, occurredAt, fuelType, mileage, priceEur });
-	const costs = (rows: Row[], lpgInstalledOn: string | null = null) =>
-		Object.fromEntries(withRefuelCostPerKm(rows, lpgInstalledOn).map((refuel) => [refuel.id, refuel.costPerKm]));
+	const costs = (rows: Row[], context: FuelContext = {}) =>
+		Object.fromEntries(withRefuelCostPerKm(rows, context).map((refuel) => [refuel.id, refuel.costPerKm]));
 
 	// Miles: benzine costs 0.1 EUR/mi over 1000–1400; LPG 0.1 EUR/mi then 0.15 EUR/mi.
 	const concurrent = [
@@ -407,12 +582,12 @@ describe('refuel cost per km', () => {
 			row(6, '2026-01-11T10:00', 'benzine', '1800', '10')
 		];
 
-		expect(costs(rows, '2026-01-01')).toMatchObject({
+		expect(costs(rows, { lpgInstalledOn: '2026-01-01' })).toMatchObject({
 			3: null,
 			5: { eurPerKm: '0.083', complete: true },
 			6: { eurPerKm: '0.062', complete: true }
 		});
-		expect(getRefuelCostSummary(rows, '2026-01-01')).toEqual({
+		expect(getRefuelCostSummary(rows, { lpgInstalledOn: '2026-01-01' })).toEqual({
 			years: {
 				'2025': { eurPerKm: '0.062', complete: true },
 				'2026': { eurPerKm: '0.062', complete: true }
@@ -429,6 +604,28 @@ describe('refuel cost per km', () => {
 		];
 
 		expect(costs(rows)).toEqual({ 1: null, 2: { eurPerKm: '0.078', complete: true }, 3: null });
+	});
+
+	test('spreads an LPG refill over LPG + benzine miles only, so benzine-only miles carry no LPG cost', () => {
+		// Benzine costs 0.05 EUR/mi throughout; LPG ran dry at 1300 and was refilled at 1320 for 30 EUR.
+		const rows = [
+			row(1, '2026-01-01T09:00', 'benzine', '1000'),
+			row(2, '2026-01-01T10:00', 'lpg', '1000'),
+			row(3, '2026-12-31T10:00', 'benzine', '1310', '15.5'),
+			row(4, '2027-01-01T10:00', 'lpg', '1320', '30'),
+			row(5, '2027-01-02T10:00', 'benzine', '1320', '0.5')
+		];
+		const context = { transitions: [{ id: 1, mileage: '1300' }] };
+
+		expect(getRefuelCostSummary(rows, context)).toEqual({
+			years: {
+				'2026': { eurPerKm: '0.091', complete: true },
+				'2027': { eurPerKm: '0.031', complete: true }
+			},
+			allTime: { eurPerKm: '0.089', complete: true }
+		});
+		expect(getRefuelCostSummary(rows).years['2027']).toEqual({ eurPerKm: '0.089', complete: true });
+		expect(costs(rows, context)[4]).toEqual({ eurPerKm: '0.089', complete: true });
 	});
 
 	test('has no cost without priced refills', () => {

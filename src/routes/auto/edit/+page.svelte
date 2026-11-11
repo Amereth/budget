@@ -109,6 +109,49 @@
 						recorded LPG refuels.
 					</p>
 				</div>
+				<div class="grid gap-2">
+					<label for="lpg-installed-mileage" class="text-sm font-medium text-zinc-200">
+						LPG installation mileage (optional)
+					</label>
+					<input
+						id="lpg-installed-mileage"
+						name="lpgInstalledMileage"
+						type="number"
+						min="0"
+						step="any"
+						inputmode="decimal"
+						value={data.car?.lpgInstalledMileage ?? ''}
+						placeholder="123456"
+						aria-describedby="lpg-installed-mileage-help"
+						class="w-full min-w-0 border px-3 py-2"
+					/>
+					<p id="lpg-installed-mileage-help" class="text-xs text-zinc-400">
+						Miles before this ran on benzine only. Leave blank to switch to LPG + benzine at the first
+						LPG refuel.
+					</p>
+				</div>
+				<div class="grid gap-2">
+					<label for="lpg-mode-benzine-share" class="text-sm font-medium text-zinc-200">
+						Benzine share in LPG mode, % of litres (optional)
+					</label>
+					<input
+						id="lpg-mode-benzine-share"
+						name="lpgModeBenzineShare"
+						type="number"
+						min="0"
+						max="99.99"
+						step="any"
+						inputmode="decimal"
+						value={data.car?.lpgModeBenzineShare ?? ''}
+						placeholder="5"
+						aria-describedby="lpg-mode-benzine-share-help"
+						class="w-full min-w-0 border px-3 py-2"
+					/>
+					<p id="lpg-mode-benzine-share-help" class="text-xs text-zinc-400">
+						Benzine burned alongside LPG, e.g. 5 for a 95/5 split. Leave blank to measure it from
+						benzine refuels instead.
+					</p>
+				</div>
 			</div>
 
 			<button
