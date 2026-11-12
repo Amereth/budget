@@ -10,6 +10,7 @@ import {
 	getRefuelCostSummary,
 	getTransitionPlacementProblem,
 	getTransitionProblem,
+	normalizeDecimal,
 	withRefuelCostPerKm,
 	withRefuelStatistics,
 	withTransitionStatistics,
@@ -29,6 +30,10 @@ function getDefaultCar() {
 function textValue(data: FormData, name: string) {
 	const value = data.get(name);
 	return typeof value === 'string' ? value.trim() : '';
+}
+
+function decimalValue(data: FormData, name: string) {
+	return normalizeDecimal(textValue(data, name));
 }
 
 function isPositiveDecimal(value: string) {
@@ -159,9 +164,9 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const fuelTypeValue = textValue(data, 'fuelType') || 'lpg';
 		const currencyValue = textValue(data, 'currency') || 'RON';
-		const fuelPrice = textValue(data, 'fuelPrice');
-		const fuelPricePerLitre = textValue(data, 'fuelPricePerLitre');
-		const volume = textValue(data, 'volume');
+		const fuelPrice = decimalValue(data, 'fuelPrice');
+		const fuelPricePerLitre = decimalValue(data, 'fuelPricePerLitre');
+		const volume = decimalValue(data, 'volume');
 		const mileage = textValue(data, 'mileage');
 		const occurredAt = textValue(data, 'occurredAt') || localNow();
 
@@ -252,8 +257,8 @@ export const actions: Actions = {
 		const refuelId = Number(textValue(data, 'refuelId'));
 		const values = {
 			fuelType: textValue(data, 'fuelType'),
-			fuelPrice: textValue(data, 'fuelPrice'),
-			volume: textValue(data, 'volume'),
+			fuelPrice: decimalValue(data, 'fuelPrice'),
+			volume: decimalValue(data, 'volume'),
 			currency: textValue(data, 'currency'),
 			occurredAt: textValue(data, 'occurredAt'),
 			mileage: textValue(data, 'mileage')

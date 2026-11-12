@@ -10,6 +10,7 @@ import {
 	getTransitionPlacementProblem,
 	getTransitionProblem,
 	getTransitionWindows,
+	normalizeDecimal,
 	withRefuelCostPerKm,
 	withRefuelStatistics,
 	withTransitionStatistics,
@@ -511,6 +512,13 @@ describe('refuel price helpers', () => {
 		expect(getFuelPricePerLitre('122.48', '35.5')).toBe('3.45');
 		expect(getFuelPricePerLitre('280', '40')).toBe('7.00');
 		expect(getFuelPricePerLitre('100', '30')).toBe('3.333');
+	});
+
+	test('accepts a comma as the decimal separator', () => {
+		expect(normalizeDecimal(' 35,5 ')).toBe('35.5');
+		expect(getFuelPriceFromPerLitre('3,45', '35,5')).toBe('122.48');
+		expect(getFuelPricePerLitre('122,48', '35.5')).toBe('3.45');
+		expect(getFuelPricePerLitre('1,234,5', '35.5')).toBeNull();
 	});
 
 	test('returns null without a positive price and volume', () => {

@@ -33,10 +33,15 @@ function per100Km(litres: Amount, miles: Amount) {
 	return litres.times(100).dividedBy(miles.times(kmPerMile));
 }
 
+// Typed amounts may use a comma as the decimal separator, as in "35,5".
+export function normalizeDecimal(value: string) {
+	return value.trim().replaceAll(',', '.');
+}
+
 function positiveAmount(value: string | null | undefined) {
-	const trimmed = value?.trim() ?? '';
-	if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) return null;
-	const amount = toAmount(trimmed);
+	const normalized = normalizeDecimal(value ?? '');
+	if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(normalized)) return null;
+	const amount = toAmount(normalized);
 	return amount.isGreaterThan(0) ? amount : null;
 }
 
