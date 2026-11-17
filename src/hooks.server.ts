@@ -1,5 +1,6 @@
 import { building } from '$app/environment';
 import { auth } from '$lib/server/auth';
+import { parseThemePreference, THEME_COOKIE } from '$lib/theme';
 import { redirect, type Handle } from '@sveltejs/kit';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 
@@ -22,6 +23,9 @@ function getSignupRedirect(pathname: string, searchParams: URLSearchParams) {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
+	const theme = parseThemePreference(event.cookies.get(THEME_COOKIE));
+	event.locals.theme = theme;
+
 	const signupRedirect = getSignupRedirect(event.url.pathname, event.url.searchParams);
 
 	if (signupRedirect) {
@@ -48,5 +52,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 		throw redirect(303, '/budget');
 	}
 
-	return svelteKitHandler({ event, resolve, auth, building });
+	return svelteKitHandler({
+		event,
+		resolve: (event) =>
+			resolve(event, {
+				transformPageChunk: ({ html }) => html.replace('%theme%', theme)
+			}),
+		auth,
+		building
+	});
 };

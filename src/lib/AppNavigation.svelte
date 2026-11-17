@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation'
 	import { page } from '$app/state'
 	import AppNavigationLink from '$lib/AppNavigationLink.svelte'
+	import ThemeSwitcher from '$lib/ThemeSwitcher.svelte'
 	import { authClient } from '$lib/auth-client'
 	import Cog from 'lucide-svelte/icons/cog'
 	import LogOut from 'lucide-svelte/icons/log-out'
@@ -54,15 +55,23 @@
 			</AppNavigationLink>
 		{/each}
 
-		<button
-			type="button"
-			aria-label="Sign out"
-			title="Sign out"
-			onclick={signOut}
-			class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
-		>
-			<LogOut class="h-5 w-5" aria-hidden="true" />
-		</button>
+		<span class="hidden h-5 w-px bg-[var(--app-border)] sm:block" aria-hidden="true"></span>
+
+		<!-- Kept together so the theme and sign-out controls wrap as one row on phones. -->
+		<div class="flex items-center gap-2">
+			<ThemeSwitcher />
+			<span class="h-5 w-px bg-[var(--app-border)]" aria-hidden="true"></span>
+
+			<button
+				type="button"
+				aria-label="Sign out"
+				title="Sign out"
+				onclick={signOut}
+				class="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 text-zinc-200 transition hover:border-zinc-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
+			>
+				<LogOut class="h-5 w-5" aria-hidden="true" />
+			</button>
+		</div>
 	</nav>
 
 	{#if navItems.length > 0}

@@ -1281,7 +1281,7 @@
 
 <style>
 	.refuel-table tbody > tr.transition-row {
-		background-color: rgb(255 251 235 / 0.7);
+		background-color: var(--app-row-highlight);
 	}
 
 	@media (max-width: 1149px) {
@@ -1362,7 +1362,7 @@
 
 		.refuel-table thead,
 		.refuel-table th:last-child {
-			background-color: #f4f3ef;
+			background-color: var(--app-surface-header);
 		}
 	}
 </style>

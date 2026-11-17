@@ -6,6 +6,7 @@ declare global {
 		interface Locals {
 			session: import('$lib/server/auth').AuthSession | null;
 			user: import('$lib/server/auth').AuthUser | null;
+			theme: import('$lib/theme').ThemePreference;
 		}
 		// interface PageData {}
 		// interface PageState {}

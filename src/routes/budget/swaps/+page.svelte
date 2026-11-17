@@ -397,7 +397,7 @@
 
 					<div class="mt-3 grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-2">
 						<span
-							class="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]"
+							class="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_var(--app-input-highlight)]"
 						>
 							<Minus class="h-4 w-4" aria-hidden="true" />
 						</span>
@@ -413,7 +413,7 @@
 						/>
 
 						<span
-							class="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]"
+							class="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_var(--app-input-highlight)]"
 						>
 							<Equal class="h-4 w-4" aria-hidden="true" />
 						</span>
@@ -460,8 +460,8 @@
 						<div class="grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem_minmax(0,1fr)] items-center gap-2">
 							<span
 								class={toResultingAmountIsLessThanCurrent
-									? 'flex h-9 w-9 items-center justify-center rounded-md border border-red-900 bg-red-950/20 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'
-									: 'flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'}
+									? 'flex h-9 w-9 items-center justify-center rounded-md border border-red-900 bg-red-950/20 text-zinc-400 shadow-[inset_0_1px_0_var(--app-input-highlight)]'
+									: 'flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_var(--app-input-highlight)]'}
 							>
 								<Plus class="h-4 w-4" aria-hidden="true" />
 							</span>
@@ -481,8 +481,8 @@
 
 							<span
 								class={toResultingAmountIsLessThanCurrent
-									? 'flex h-9 w-9 items-center justify-center rounded-md border border-red-900 bg-red-950/20 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'
-									: 'flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]'}
+									? 'flex h-9 w-9 items-center justify-center rounded-md border border-red-900 bg-red-950/20 text-zinc-400 shadow-[inset_0_1px_0_var(--app-input-highlight)]'
+									: 'flex h-9 w-9 items-center justify-center rounded-md border border-zinc-700 bg-zinc-950 text-zinc-400 shadow-[inset_0_1px_0_var(--app-input-highlight)]'}
 							>
 								<Equal class="h-4 w-4" aria-hidden="true" />
 							</span>
