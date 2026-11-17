@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 
 import { toAmount } from '$lib/amount';
-import { removeInsurancePdf, storeInsurancePdf } from '$lib/server/auto-storage';
+import { removeInsuranceDocument, storeInsuranceDocument } from '$lib/server/auto-storage';
 import { db } from '$lib/server/db';
 import { carInsurance, cars } from '$lib/server/db/schema';
 
@@ -130,10 +130,10 @@ export const actions: Actions = {
 			.where(eq(carInsurance.carId, car.id))
 			.all()
 			.find((insurance) => insurance.type === insuranceType);
-		let storedFile: Awaited<ReturnType<typeof storeInsurancePdf>> | null = null;
+		let storedFile: Awaited<ReturnType<typeof storeInsuranceDocument>> | null = null;
 
 		try {
-			if (file) storedFile = await storeInsurancePdf(file);
+			if (file) storedFile = await storeInsuranceDocument(file);
 
 			const now = new Date().toISOString();
 			const documentValues = storedFile
@@ -160,10 +160,10 @@ export const actions: Actions = {
 			}
 
 			if ((storedFile || removeDocument) && existing?.storageFilename) {
-				await removeInsurancePdf(existing.storageFilename);
+				await removeInsuranceDocument(existing.storageFilename);
 			}
 		} catch (error) {
-			if (storedFile) await removeInsurancePdf(storedFile.storageFilename);
+			if (storedFile) await removeInsuranceDocument(storedFile.storageFilename);
 			return fail(400, {
 				action: insuranceType,
 				error: error instanceof Error ? error.message : 'Could not save insurance.'

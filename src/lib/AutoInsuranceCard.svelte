@@ -56,7 +56,7 @@
 				{/if}
 			</div>
 		{:else}
-			<p class="mt-5 text-sm text-zinc-400">No policy PDF uploaded.</p>
+			<p class="mt-5 text-sm text-zinc-400">No policy document uploaded.</p>
 		{/if}
 	{:else}
 		<p class="mt-5 text-sm text-zinc-400">No insurance information added.</p>
@@ -69,7 +69,7 @@
 				class="inline-flex h-10 items-center gap-2 rounded-md bg-emerald-400 px-3 text-sm font-semibold !text-white transition hover:bg-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-400/30"
 			>
 				<Download class="h-4 w-4" aria-hidden="true" />
-				Download PDF
+				Download
 			</a>
 		{/if}
 		<a

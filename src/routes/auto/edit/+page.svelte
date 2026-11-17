@@ -228,22 +228,21 @@
 						</label>
 					</div>
 					<label class="grid gap-2 text-sm font-medium">
-						Policy PDF <span class="font-normal text-zinc-400">
+						Policy document <span class="font-normal text-zinc-400">
 							{ukrainian?.storageFilename
-								? 'Choose a file to replace the current PDF.'
+								? 'Choose a file to replace the current document.'
 								: 'Optional; maximum 50 MB.'}
 						</span>
 						<input
 							name="document"
 							type="file"
-							accept="application/pdf,.pdf"
 							class="border px-3 py-2"
 						/>
 					</label>
 					{#if ukrainian?.storageFilename}
 						<label class="flex items-center gap-3 text-sm text-zinc-200">
 							<input name="removeDocument" type="checkbox" class="h-4 w-4 accent-emerald-500" />
-							Remove current PDF
+							Remove current document
 						</label>
 					{/if}
 					<button
@@ -321,22 +320,21 @@
 						</label>
 					</div>
 					<label class="grid gap-2 text-sm font-medium">
-						Policy PDF <span class="font-normal text-zinc-400">
+						Policy document <span class="font-normal text-zinc-400">
 							{greenCard?.storageFilename
-								? 'Choose a file to replace the current PDF.'
+								? 'Choose a file to replace the current document.'
 								: 'Optional; maximum 50 MB.'}
 						</span>
 						<input
 							name="document"
 							type="file"
-							accept="application/pdf,.pdf"
 							class="border px-3 py-2"
 						/>
 					</label>
 					{#if greenCard?.storageFilename}
 						<label class="flex items-center gap-3 text-sm text-zinc-200">
 							<input name="removeDocument" type="checkbox" class="h-4 w-4 accent-emerald-500" />
-							Remove current PDF
+							Remove current document
 						</label>
 					{/if}
 					<button

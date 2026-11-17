@@ -1,7 +1,7 @@
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-const MAX_PDF_SIZE = 50 * 1024 * 1024;
+const MAX_INSURANCE_DOCUMENT_SIZE = 50 * 1024 * 1024;
 
 function getUploadDirectory() {
 	const databaseUrl = process.env.DATABASE_URL ?? 'data/budget.sqlite';
@@ -10,32 +10,31 @@ function getUploadDirectory() {
 	return join(dirname(databasePath), 'uploads', 'auto');
 }
 
-export async function storeInsurancePdf(file: File) {
-	if (file.size > MAX_PDF_SIZE) {
-		throw new Error('PDF must be 50 MB or smaller.');
+/** Stores the uploaded file byte for byte, whatever its type. */
+export async function storeInsuranceDocument(file: File) {
+	if (file.size > MAX_INSURANCE_DOCUMENT_SIZE) {
+		throw new Error('File must be 50 MB or smaller.');
 	}
 
-	const bytes = new Uint8Array(await file.arrayBuffer());
-	const signature = new TextDecoder().decode(bytes.slice(0, 5));
-
-	if (signature !== '%PDF-') {
-		throw new Error('Choose a valid PDF file.');
-	}
-
-	const storageFilename = `${crypto.randomUUID()}.pdf`;
+	const storageFilename = crypto.randomUUID();
 	const uploadDirectory = getUploadDirectory();
 	await mkdir(uploadDirectory, { recursive: true });
-	await writeFile(join(uploadDirectory, storageFilename), bytes, { flag: 'wx' });
+	await writeFile(join(uploadDirectory, storageFilename), new Uint8Array(await file.arrayBuffer()), { flag: 'wx' });
 
 	return {
 		storageFilename,
-		originalFilename: file.name.trim() || 'insurance.pdf',
-		mimeType: 'application/pdf',
+		originalFilename: file.name.trim() || 'insurance',
+		mimeType: documentMimeType(file.type),
 		fileSize: file.size
 	};
 }
 
-export function readInsurancePdf(storageFilename: string) {
+// The browser-reported type is later sent back as a response header, so keep only well-formed values.
+function documentMimeType(type: string) {
+	return /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type.toLowerCase() : 'application/octet-stream';
+}
+
+export function readInsuranceDocument(storageFilename: string) {
 	return readFile(join(getUploadDirectory(), storageFilename));
 }
 
@@ -85,7 +84,7 @@ export async function readMaintenanceImage(filename: string) {
 	return { bytes: await readFile(join(maintenanceImageDirectory(), filename)), mimeType: type.mimeType };
 }
 
-export async function removeInsurancePdf(storageFilename: string | null) {
+export async function removeInsuranceDocument(storageFilename: string | null) {
 	if (!storageFilename) return;
 
 	try {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { isMaintenanceImageFilename, isMaintenanceImagePath } from '$lib/maintenance-images';
 
-import { readMaintenanceImage, storeMaintenanceImage } from './auto-storage';
+import { readInsuranceDocument, readMaintenanceImage, storeInsuranceDocument, storeMaintenanceImage } from './auto-storage';
 
 let directory: string;
 let previousDatabaseUrl: string | undefined;
@@ -60,6 +60,25 @@ describe('maintenance photos', () => {
 			'/auto/maintenance/images/0f8fad5b-d9cb-469f-a165-70867728950e.svg'
 		]) {
 			expect(isMaintenanceImagePath(path)).toBe(false);
+		}
+	});
+});
+
+describe('insurance documents', () => {
+	test('stores any file as is, with its name and type', async () => {
+		// e.g. a PDF wrapped in a qualified e-signature container, which does not start with %PDF-
+		const bytes = new Uint8Array([0x30, 0x83, 0x05, 0x0a, 0x53, 0x06, 0x09, 0x2a]);
+		const file = new File([bytes], 'Поліс.pdf', { type: 'application/pdf' });
+		const stored = await storeInsuranceDocument(file);
+
+		expect(stored).toMatchObject({ originalFilename: 'Поліс.pdf', mimeType: 'application/pdf', fileSize: bytes.byteLength });
+		expect([...(await readInsuranceDocument(stored.storageFilename))]).toEqual([...bytes]);
+	});
+
+	test('falls back to a generic type when the browser reports none or a malformed one', async () => {
+		for (const type of ['', 'not a type', 'text/html, x']) {
+			const stored = await storeInsuranceDocument(new File(['data'], 'policy.p7s', { type }));
+			expect(stored.mimeType).toBe('application/octet-stream');
 		}
 	});
 });
